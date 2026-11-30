@@ -3,9 +3,17 @@ package grpcsvc
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/executor"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -13,12 +21,6 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
-	"io"
-	"net"
-	"os"
-	"path/filepath"
-	"testing"
-	"time"
 )
 
 func ready(t *testing.T) *pb.State {
@@ -33,6 +35,7 @@ func ready(t *testing.T) *pb.State {
 	}
 	return s
 }
+
 func client(t *testing.T, s *Server) pb.GameServiceClient {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
@@ -46,6 +49,7 @@ func client(t *testing.T, s *Server) pb.GameServiceClient {
 	t.Cleanup(func() { conn.Close(); gs.Stop(); listener.Close() })
 	return pb.NewGameServiceClient(conn)
 }
+
 func TestRPCStateAndStreams(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -123,6 +127,7 @@ func TestRPCStateAndStreams(t *testing.T) {
 		t.Fatal("not a full deck")
 	}
 }
+
 func TestStatusAndShuffleFailure(t *testing.T) {
 	for _, tc := range []struct {
 		code pb.Code
@@ -145,6 +150,7 @@ func TestStatusAndShuffleFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestLoadSnapshot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "snapshot.txtpb")
 	s := sm.TakeSnapshot(ready(t), 7)
@@ -169,6 +175,7 @@ func TestLoadSnapshot(t *testing.T) {
 		t.Fatal("missing file loaded")
 	}
 }
+
 func TestStoppedExecutor(t *testing.T) {
 	e := executor.New(sm.NewState())
 	ctx, cancel := context.WithCancel(context.Background())

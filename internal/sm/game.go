@@ -1,11 +1,13 @@
 package sm
 
 import (
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"google.golang.org/protobuf/proto"
 	"math"
 	"slices"
 	"strings"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
+	"google.golang.org/protobuf/proto"
 )
 
 func join(s *pb.State, g *pb.StoredGame, a *pb.Join) *pb.Result {
@@ -31,6 +33,7 @@ func join(s *pb.State, g *pb.StoredGame, a *pb.Join) *pb.Result {
 	}
 	return nil
 }
+
 func startDeal(g *pb.StoredGame, a *pb.StartDeal) *pb.Result {
 	p, f := participant(g, a.GetPlayerId())
 	if f != nil {
@@ -60,6 +63,7 @@ func startDeal(g *pb.StoredGame, a *pb.StartDeal) *pb.Result {
 	g.Phase = pb.GamePhase_GAME_PHASE_BIDDING
 	return nil
 }
+
 func actor(g *pb.StoredGame, id string, number int64, phase pb.GamePhase) (*pb.Participant, *pb.Result) {
 	if number < 1 {
 		return nil, fail(pb.Code_CODE_INVALID_ARGUMENT, "dealNumber must be positive")
@@ -76,6 +80,7 @@ func actor(g *pb.StoredGame, id string, number int64, phase pb.GamePhase) (*pb.P
 	}
 	return p, nil
 }
+
 func MinimumBid(score int64) int32 {
 	switch {
 	case score < 30:
@@ -92,13 +97,16 @@ func MinimumBid(score int64) int32 {
 		return int32(score / 10)
 	}
 }
+
 func bidPoints(amount int32) int32 {
 	if amount >= 7 {
 		return amount * 2
 	}
 	return amount
 }
+
 func validBid(amount int32) bool { return amount >= 2 && amount <= 13 && amount != 6 }
+
 func placeBid(g *pb.StoredGame, a *pb.PlaceBid) *pb.Result {
 	if !validBid(a.GetAmount()) {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "bid must be 2-13, excluding 6")
@@ -133,6 +141,7 @@ func placeBid(g *pb.StoredGame, a *pb.PlaceBid) *pb.Result {
 	}
 	return nil
 }
+
 func ValidCard(card string) bool {
 	if len(card) < 2 {
 		return false
@@ -140,6 +149,7 @@ func ValidCard(card string) bool {
 	suit := card[len(card)-1:]
 	return strings.Contains("CDSH", suit) && suit != "" && rank(card) > 0
 }
+
 func rank(card string) int {
 	if len(card) < 2 {
 		return 0
@@ -174,6 +184,7 @@ func rank(card string) int {
 	}
 	return 0
 }
+
 func validDeck(deck []string) bool {
 	if len(deck) != 52 {
 		return false
@@ -187,6 +198,7 @@ func validDeck(deck []string) bool {
 	}
 	return true
 }
+
 func playCard(g *pb.StoredGame, a *pb.PlayCard) *pb.Result {
 	if !ValidCard(a.GetCard()) {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "card must be a rank followed by C, D, S, or H")
@@ -232,6 +244,7 @@ func playCard(g *pb.StoredGame, a *pb.PlayCard) *pb.Result {
 	d.NextSeat = proto.Int32(winner)
 	return nil
 }
+
 func trickWinner(t *pb.Trick) int32 {
 	best := 0
 	lead := t.Plays[0].Card[len(t.Plays[0].Card)-1]
@@ -244,6 +257,7 @@ func trickWinner(t *pb.Trick) int32 {
 	}
 	return (t.LeaderSeat + int32(best)) % 4
 }
+
 func scoreDeal(g *pb.StoredGame) *pb.Result {
 	d := g.Deal
 	for _, b := range d.Bids {

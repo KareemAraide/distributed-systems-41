@@ -2,6 +2,7 @@ package sm
 
 import (
 	"fmt"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 )
 
@@ -31,6 +32,7 @@ func ValidateSnapshot(snap *pb.Snapshot) error {
 	}
 	return nil
 }
+
 func validStoredGame(id string, g *pb.StoredGame, ids map[string]bool) bool {
 	if g == nil || id == "" || g.Id != id || g.DealerSeat < 0 || g.DealerSeat > 3 || len(g.Participants) < 1 || len(g.Participants) > 4 {
 		return false
@@ -158,6 +160,7 @@ func validStoredGame(id string, g *pb.StoredGame, ids map[string]bool) bool {
 	}
 	return true
 }
+
 func validTrick(g *pb.StoredGame, t *pb.Trick, resolved bool, cards map[string]bool) bool {
 	if t.Number < 1 || t.Number > 13 || t.LeaderSeat < 0 || t.LeaderSeat > 3 {
 		return false

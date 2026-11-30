@@ -5,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/executor"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/prototext"
-	"os"
 )
 
 type Server struct {
@@ -29,9 +31,11 @@ func New(ctx context.Context, nodeID string, state *pb.State, applied int64) *Se
 	go e.Run(ctx)
 	return NewWith(nodeID, e)
 }
+
 func NewWith(nodeID string, e *executor.Executor) *Server {
 	return &Server{NodeID: nodeID, exec: e, shuffle: randomDeck}
 }
+
 func LoadSnapshot(path string) (*pb.State, int64, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -47,6 +51,7 @@ func LoadSnapshot(path string) (*pb.State, int64, error) {
 	s, n := sm.Restore(snap)
 	return s, n, nil
 }
+
 func (s *Server) run(ctx context.Context, c *pb.Command) (*pb.Result, error) {
 	r, err := s.exec.Submit(ctx, c)
 	if errors.Is(err, executor.ErrStopped) {
@@ -60,6 +65,7 @@ func (s *Server) run(ctx context.Context, c *pb.Command) (*pb.Result, error) {
 	}
 	return r, toStatus(r)
 }
+
 func (s *Server) CreateGame(ctx context.Context, r *pb.CreateGameRequest) (*pb.CreateGameResponse, error) {
 	out, err := s.run(ctx, createCommand(r))
 	if err != nil {
@@ -67,6 +73,7 @@ func (s *Server) CreateGame(ctx context.Context, r *pb.CreateGameRequest) (*pb.C
 	}
 	return &pb.CreateGameResponse{Game: out.Games[0], NodeId: s.NodeID}, nil
 }
+
 func (s *Server) GetGames(r *pb.GetGamesRequest, stream grpc.ServerStreamingServer[pb.GetGamesResponse]) error {
 	out, err := s.run(stream.Context(), gamesCommand(r))
 	if err != nil {
@@ -79,6 +86,7 @@ func (s *Server) GetGames(r *pb.GetGamesRequest, stream grpc.ServerStreamingServ
 	}
 	return stream.Send(&pb.GetGamesResponse{NodeId: s.NodeID, Fin: true})
 }
+
 func (s *Server) GetHand(r *pb.GetHandRequest, stream grpc.ServerStreamingServer[pb.GetHandResponse]) error {
 	out, err := s.run(stream.Context(), handCommand(r))
 	if err != nil {
@@ -96,6 +104,7 @@ func (s *Server) GetHand(r *pb.GetHandRequest, stream grpc.ServerStreamingServer
 	}
 	return stream.Send(&pb.GetHandResponse{Fin: true})
 }
+
 func (s *Server) ApplyActions(ctx context.Context, r *pb.ApplyActionsRequest) (*pb.ApplyActionsResponse, error) {
 	c, err := s.actionsCommand(r)
 	if err != nil {

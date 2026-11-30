@@ -1,18 +1,19 @@
-// Adapted from the course's executor tests: equivalence, concurrent writes,
-// and timeout. The commands below belong to our game service.
+// Tests of queued game commands, concurrent writes and cancellation.
 package executor
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"github.com/KareemAraide/distributed-systems-41/internal/sm"
-	"google.golang.org/protobuf/encoding/prototext"
-	"google.golang.org/protobuf/proto"
 	"sync"
 	"testing"
 	"time"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
 )
 
 func cmd(t *testing.T, text string) *pb.Command {
@@ -23,6 +24,7 @@ func cmd(t *testing.T, text string) *pb.Command {
 	}
 	return c
 }
+
 func start(t *testing.T) *Executor {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -31,6 +33,7 @@ func start(t *testing.T) *Executor {
 	t.Cleanup(func() { cancel(); <-e.stopped })
 	return e
 }
+
 func submit(t *testing.T, e *Executor, c *pb.Command) *pb.Result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -41,6 +44,7 @@ func submit(t *testing.T, e *Executor, c *pb.Command) *pb.Result {
 	}
 	return r
 }
+
 func TestSameAsExecute(t *testing.T) {
 	e, ref := start(t), sm.NewState()
 	for _, text := range []string{
@@ -58,6 +62,7 @@ func TestSameAsExecute(t *testing.T) {
 		}
 	}
 }
+
 func TestConcurrentCreates(t *testing.T) {
 	e := start(t)
 	const n = 200
@@ -94,6 +99,7 @@ func TestConcurrentCreates(t *testing.T) {
 		}
 	}
 }
+
 func TestConcurrentSeatClaims(t *testing.T) {
 	e := start(t)
 	submit(t, e, cmd(t, `create{name:"creator"}`))
@@ -133,6 +139,7 @@ func TestConcurrentSeatClaims(t *testing.T) {
 		t.Fatal("lost or duplicated seat")
 	}
 }
+
 func TestTimeout(t *testing.T) {
 	e := New(sm.NewState())
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -142,6 +149,7 @@ func TestTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestFullQueueAndStop(t *testing.T) {
 	e := New(sm.NewState())
 	for i := 0; i < QueueLen; i++ {
@@ -160,6 +168,7 @@ func TestFullQueueAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
 func TestCanceledCallerDoesNotBlockRun(t *testing.T) {
 	e := NewAt(sm.NewState(), 17)
 	ctx, cancel := context.WithCancel(context.Background())

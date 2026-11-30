@@ -3,17 +3,20 @@ package grpcsvc
 
 import (
 	"crypto/rand"
+	"math/big"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
-	"math/big"
 )
 
 func createCommand(r *pb.CreateGameRequest) *pb.Command {
 	return &pb.Command{Kind: &pb.Command_Create{Create: &pb.Create{Name: r.GetName()}}}
 }
+
 func gamesCommand(r *pb.GetGamesRequest) *pb.Command {
 	read := &pb.ReadGames{GameIds: append([]string{}, r.GetGameIds()...)}
 	if r.GetReadMask() != nil {
@@ -21,9 +24,11 @@ func gamesCommand(r *pb.GetGamesRequest) *pb.Command {
 	}
 	return &pb.Command{Kind: &pb.Command_ReadGames{ReadGames: read}}
 }
+
 func handCommand(r *pb.GetHandRequest) *pb.Command {
 	return &pb.Command{Kind: &pb.Command_ReadHand{ReadHand: &pb.ReadHand{GameId: r.GetGameId(), PlayerId: r.GetPlayerId()}}}
 }
+
 func (s *Server) actionsCommand(r *pb.ApplyActionsRequest) (*pb.Command, error) {
 	if len(r.GetActions()) < 1 || len(r.GetActions()) > 100 {
 		return nil, status.Error(codes.InvalidArgument, "give 1-100 actions")
@@ -70,6 +75,7 @@ func randomDeck() ([]string, error) {
 	}
 	return deck, nil
 }
+
 func toStatus(r *pb.Result) error {
 	var code codes.Code
 	switch r.GetCode() {

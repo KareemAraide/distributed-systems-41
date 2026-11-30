@@ -1,24 +1,29 @@
 package sm
 
 import (
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"google.golang.org/protobuf/proto"
 	"strings"
 	"testing"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
+	"google.golang.org/protobuf/proto"
 )
 
 func actionCommand(a *pb.Action) *pb.Command {
 	return &pb.Command{Kind: &pb.Command_Apply{Apply: &pb.Apply{Actions: []*pb.Action{a}}}}
 }
+
 func play(t *testing.T, s *pb.State, seat int, card string) *pb.Result {
 	t.Helper()
 	a := &pb.Action{GameId: "game-1", Kind: &pb.Action_PlayCard{PlayCard: &pb.PlayCard{PlayerId: s.Games["game-1"].Participants[seat].Id, DealNumber: 1, Card: card}}}
 	return Execute(s, actionCommand(a))
 }
+
 func bid(s *pb.State, seat int, amount int32) *pb.Result {
 	a := &pb.Action{GameId: "game-1", Kind: &pb.Action_PlaceBid{PlaceBid: &pb.PlaceBid{PlayerId: s.Games["game-1"].Participants[seat].Id, DealNumber: 1, Amount: amount}}}
 	return Execute(s, actionCommand(a))
 }
+
 func TestBiddingAndSkip(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		s := fixture(t, "bidding")
@@ -53,6 +58,7 @@ func TestBiddingAndSkip(t *testing.T) {
 		}
 	}
 }
+
 func TestMinimumBid(t *testing.T) {
 	for _, tc := range []struct {
 		score int64
@@ -69,6 +75,7 @@ func TestMinimumBid(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
 func TestFollowSuit(t *testing.T) {
 	s := fixture(t, "playing")
 	if r := play(t, s, 0, "5C"); r.Code != pb.Code_CODE_OK {
@@ -79,6 +86,7 @@ func TestFollowSuit(t *testing.T) {
 		t.Fatalf("follow suit: %v", r)
 	}
 }
+
 func TestTrickWinner(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -107,6 +115,7 @@ func TestTrickWinner(t *testing.T) {
 		})
 	}
 }
+
 func TestScoringAndOutcome(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -143,6 +152,7 @@ func TestScoringAndOutcome(t *testing.T) {
 		})
 	}
 }
+
 func TestBidPointsAndExtraTricks(t *testing.T) {
 	for _, tc := range []struct {
 		bid, wins int32
@@ -172,6 +182,7 @@ func TestBidPointsAndExtraTricks(t *testing.T) {
 		}
 	}
 }
+
 func TestCapacityAndBounds(t *testing.T) {
 	s := fixture(t, "waiting")
 	s.GameLimit = 1

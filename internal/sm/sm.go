@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -49,10 +50,13 @@ func Execute(s *pb.State, c *pb.Command) *pb.Result {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "empty command")
 	}
 }
+
 func fail(code pb.Code, message string) *pb.Result { return &pb.Result{Code: code, Message: message} }
+
 func validName(name string) bool {
 	return strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= MaxName
 }
+
 func game(s *pb.State, id string) (*pb.StoredGame, *pb.Result) {
 	if id == "" {
 		return nil, fail(pb.Code_CODE_INVALID_ARGUMENT, "gameId is required")
@@ -63,6 +67,7 @@ func game(s *pb.State, id string) (*pb.StoredGame, *pb.Result) {
 	}
 	return g, nil
 }
+
 func participant(g *pb.StoredGame, id string) (*pb.Participant, *pb.Result) {
 	if id == "" {
 		return nil, fail(pb.Code_CODE_INVALID_ARGUMENT, "playerId is required")
@@ -74,6 +79,7 @@ func participant(g *pb.StoredGame, id string) (*pb.Participant, *pb.Result) {
 	}
 	return nil, fail(pb.Code_CODE_NOT_FOUND, "player does not belong to this game")
 }
+
 func nextPlayerID(s *pb.State) (string, *pb.Result) {
 	for s.PlayerSequence < math.MaxInt64 {
 		s.PlayerSequence++
@@ -92,6 +98,7 @@ func nextPlayerID(s *pb.State) (string, *pb.Result) {
 	}
 	return "", fail(pb.Code_CODE_RESOURCE_EXHAUSTED, "player IDs exhausted")
 }
+
 func create(s *pb.State, c *pb.Create) *pb.Result {
 	if !validName(c.GetName()) {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "name must contain 1-80 characters and not be blank")
@@ -122,6 +129,7 @@ func create(s *pb.State, c *pb.Create) *pb.Result {
 	s.Games[id] = g
 	return &pb.Result{Games: []*pb.Game{publicGame(g)}}
 }
+
 func apply(s *pb.State, c *pb.Apply) *pb.Result {
 	if len(c.GetActions()) < 1 || len(c.GetActions()) > MaxBatch {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "give 1-100 actions")
@@ -154,13 +162,16 @@ func apply(s *pb.State, c *pb.Apply) *pb.Result {
 	}
 	return r
 }
+
 func actionFailure(i int, r *pb.Result) *pb.Result {
 	r.Message = fmt.Sprintf("action %d: %s", i, r.GetMessage())
 	return r
 }
+
 func TakeSnapshot(s *pb.State, applied int64) *pb.Snapshot {
 	return &pb.Snapshot{State: proto.Clone(s).(*pb.State), Applied: applied}
 }
+
 func Restore(snapshot *pb.Snapshot) (*pb.State, int64) {
 	if snapshot.GetState() == nil {
 		return NewState(), snapshot.GetApplied()

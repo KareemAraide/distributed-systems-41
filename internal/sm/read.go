@@ -1,11 +1,13 @@
 package sm
 
 import (
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"slices"
 	"strings"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 // Mask paths are the public top-level sections only. id is always returned.
@@ -19,6 +21,7 @@ func ValidMask(mask *fieldmaskpb.FieldMask) bool {
 	}
 	return true
 }
+
 func publicGame(g *pb.StoredGame) *pb.Game {
 	out := &pb.Game{Id: g.Id, Phase: g.Phase, DealerSeat: g.DealerSeat, Draw: g.Draw}
 	if g.WinnerTeam != nil {
@@ -52,6 +55,7 @@ func publicGame(g *pb.StoredGame) *pb.Game {
 	}
 	return out
 }
+
 func readGames(s *pb.State, c *pb.ReadGames) *pb.Result {
 	if len(c.GetGameIds()) < 1 || len(c.GetGameIds()) > MaxBatch {
 		return fail(pb.Code_CODE_INVALID_ARGUMENT, "give 1-100 distinct game IDs")
@@ -89,6 +93,7 @@ func readGames(s *pb.State, c *pb.ReadGames) *pb.Result {
 	}
 	return r
 }
+
 func readHand(s *pb.State, c *pb.ReadHand) *pb.Result {
 	g, f := game(s, c.GetGameId())
 	if f != nil {

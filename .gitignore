@@ -2,9 +2,7 @@
 /bin/
 /grades.cs/
 /study-guide/
-/report/build/
-# Generated code: commit it if you prefer, but always regenerate after editing the spec/.proto
-# Generated Go packages are checked in so Dependabot can resolve their imports.
+# Generated Go packages under gen/ are tracked and rebuilt from the contracts.
 *.test
 /coverage.out
 /coverage.html

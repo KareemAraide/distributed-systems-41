@@ -3,9 +3,10 @@ package executor
 import (
 	"context"
 	"fmt"
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"sync"
 	"testing"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 )
 
 func TestConcurrentDifferentSeats(t *testing.T) {

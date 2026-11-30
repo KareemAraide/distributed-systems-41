@@ -1,12 +1,14 @@
 package sm
 
 import (
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"google.golang.org/protobuf/encoding/prototext"
-	"google.golang.org/protobuf/proto"
 	"os"
 	"path/filepath"
 	"testing"
+
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
 )
 
 func parse[M proto.Message](t *testing.T, text string, m M) M {
@@ -16,6 +18,7 @@ func parse[M proto.Message](t *testing.T, text string, m M) M {
 	}
 	return m
 }
+
 func fixture(t *testing.T, name string) *pb.State {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", name+".txtpb"))
@@ -24,7 +27,9 @@ func fixture(t *testing.T, name string) *pb.State {
 	}
 	return parse(t, string(b), &pb.State{})
 }
+
 func command(t *testing.T, text string) *pb.Command { return parse(t, text, &pb.Command{}) }
+
 func orderedDeck() []string {
 	var out []string
 	for _, s := range []string{"C", "D", "S", "H"} {
@@ -34,10 +39,12 @@ func orderedDeck() []string {
 	}
 	return out
 }
+
 func startCommand() *pb.Command {
 	a := &pb.Action{GameId: "game-1", Kind: &pb.Action_StartDeal{StartDeal: &pb.StartDeal{PlayerId: "player-1", Deck: orderedDeck()}}}
 	return &pb.Command{Kind: &pb.Command_Apply{Apply: &pb.Apply{Actions: []*pb.Action{a}}}}
 }
+
 func TestExecuteTable(t *testing.T) {
 	tests := []struct {
 		name, fixture, cmd string
@@ -99,6 +106,7 @@ func TestExecuteTable(t *testing.T) {
 		})
 	}
 }
+
 func TestJoinExpectedState(t *testing.T) {
 	s := fixture(t, "waiting")
 	r := Execute(s, command(t, `apply{actions{game_id:"game-1" join{name:"Awes" seat:1}}}`))
@@ -111,6 +119,7 @@ func TestJoinExpectedState(t *testing.T) {
 		t.Fatalf("join: %v\n%s", r, prototext.Format(s))
 	}
 }
+
 func TestStartDealExpectedState(t *testing.T) {
 	s := fixture(t, "ready")
 	r := Execute(s, startCommand())

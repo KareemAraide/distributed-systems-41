@@ -1,10 +1,12 @@
 package sm
 
 import (
+	"testing"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
-	"testing"
 )
 
 func TestMasksAndDetachedResults(t *testing.T) {
@@ -22,6 +24,7 @@ func TestMasksAndDetachedResults(t *testing.T) {
 		t.Fatal("response aliases state")
 	}
 }
+
 func TestDeterminismAndFullDeal(t *testing.T) {
 	a, b := fixture(t, "ready"), fixture(t, "ready")
 	run := func(c *pb.Command) {
@@ -59,6 +62,7 @@ func TestDeterminismAndFullDeal(t *testing.T) {
 		t.Fatal("deal did not finish")
 	}
 }
+
 func TestSnapshotRoundTrip(t *testing.T) {
 	for _, name := range []string{"waiting", "ready", "bidding", "playing", "last-trick"} {
 		t.Run(name, func(t *testing.T) {
@@ -89,6 +93,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 		t.Fatal("IDs were reused")
 	}
 }
+
 func TestInvalidSnapshot(t *testing.T) {
 	for _, change := range []func(*pb.Snapshot){
 		func(s *pb.Snapshot) { s.Applied = -1 },

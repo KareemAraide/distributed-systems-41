@@ -3,7 +3,7 @@ MODULE := github.com/KareemAraide/distributed-systems-41
 CORS ?=           # e.g. make run CORS='*'  (only for the API-tool containers on :8090-:8092)
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
-.PHONY: setup gen gen-rest gen-proto build test run run2 demo check tools-up tools-down swagger-up swagger-down clean
+.PHONY: setup gen gen-rest gen-proto build test run run2 demo check tools-up tools-down clean
 
 # One-time: install the code generators already pinned in go.mod.
 setup:
@@ -12,12 +12,12 @@ setup:
 
 gen: gen-rest gen-proto
 
-# Step 2: OpenAPI -> Go HTTP server (gen/rest/rest.gen.go)
+# Generate HTTP models, routing and the strict handler interface.
 gen-rest:
 	mkdir -p gen/rest
 	go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
 
-# Steps 3-4: .proto -> Go messages + gRPC stubs (gen/game/v1/*.pb.go)
+# Generate protobuf messages and gRPC bindings.
 gen-proto:
 	@command -v protoc >/dev/null || { echo "protoc not found. Install it: https://protobuf.dev/installation/ (macOS: brew install protobuf)"; exit 1; }
 	protoc -I proto \
@@ -43,7 +43,7 @@ run2:
 demo:
 	./etc/demo.sh
 
-# Installs the generators, builds, starts two nodes and checks every status code.
+# Build, run race tests and exercise the service across processes.
 check:
 	./etc/check.sh
 
@@ -55,9 +55,6 @@ tools-up:
 
 tools-down:
 	$(TOOLS) down
-
-swagger-up: tools-up      # old names
-swagger-down: tools-down
 
 clean:
 	rm -rf gen bin

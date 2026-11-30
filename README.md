@@ -1,7 +1,6 @@
 # 41 — Practical Assignment, Part II
 
-A four-player game service built on our Part I project. The server now keeps real
-state in memory. REST requests call gRPC, and every read or write goes through one
+A four-player game service with state kept in memory. REST requests call gRPC, and every read or write goes through one
 executor goroutine.
 
 ## Run in WSL
@@ -175,4 +174,4 @@ All errors use `application/problem+json`.
 The service assumes trusted clients using their own player IDs. It has no
 authentication, TLS, replication, automatic persistence or request deduplication.
 `nodeId` identifies the responding gRPC server and is added outside the state machine.
-`go.mod` keeps the dependency/generator versions from the working Part I solution.
+`go.mod` records the dependency and generator versions used by the build.

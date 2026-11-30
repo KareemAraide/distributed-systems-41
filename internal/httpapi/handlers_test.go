@@ -5,17 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/KareemAraide/distributed-systems-41/api"
-	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	"github.com/KareemAraide/distributed-systems-41/internal/grpcsvc"
-	"github.com/KareemAraide/distributed-systems-41/internal/sm"
-	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/getkin/kin-openapi/openapi3filter"
-	"github.com/getkin/kin-openapi/routers/legacy"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/test/bufconn"
-	"google.golang.org/protobuf/encoding/prototext"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +12,19 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/KareemAraide/distributed-systems-41/api"
+	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+	"github.com/KareemAraide/distributed-systems-41/internal/grpcsvc"
+	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers/legacy"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/prototext"
 )
 
 func httpFor(t *testing.T, server pb.GameServiceServer) http.Handler {
@@ -38,12 +40,14 @@ func httpFor(t *testing.T, server pb.GameServiceServer) http.Handler {
 	t.Cleanup(func() { conn.Close(); gs.Stop(); lis.Close() })
 	return NewHTTPHandler(pb.NewGameServiceClient(conn), http.NewServeMux())
 }
+
 func stateHTTP(t *testing.T, state *pb.State) http.Handler {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return httpFor(t, grpcsvc.New(ctx, "n1", state, 0))
 }
+
 func request(t *testing.T, h http.Handler, method, path string, body any, want int) map[string]any {
 	t.Helper()
 	var b []byte
@@ -93,7 +97,9 @@ func request(t *testing.T, h http.Handler, method, path string, body any, want i
 	}
 	return out
 }
+
 func gameOf(r map[string]any) map[string]any { return r["game"].(map[string]any) }
+
 func playerID(g map[string]any, seat int) string {
 	for _, v := range g["players"].([]any) {
 		p := v.(map[string]any)
@@ -103,6 +109,7 @@ func playerID(g map[string]any, seat int) string {
 	}
 	return ""
 }
+
 func TestOpenAPIContract(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(api.Spec)
 	if err != nil {
@@ -122,6 +129,7 @@ func TestOpenAPIContract(t *testing.T) {
 		}
 	}
 }
+
 func TestStatefulRESTWorkflow(t *testing.T) {
 	h := stateHTTP(t, sm.NewState())
 	g := gameOf(request(t, h, "POST", "/v1/games", `{"name":"Kareem"}`, 201))
@@ -184,6 +192,7 @@ func TestStatefulRESTWorkflow(t *testing.T) {
 	}
 	request(t, h, "GET", "/v1/games?ids="+id+"&ids=missing", nil, 404)
 }
+
 func TestRESTErrorsAndCapacity(t *testing.T) {
 	s := sm.NewState()
 	s.GameLimit = 1
@@ -212,6 +221,7 @@ func TestRESTErrorsAndCapacity(t *testing.T) {
 	request(t, h, "POST", "/v1/games/game-1/deals", `{"playerId":"player-1"}`, 412)
 	request(t, h, "GET", "/v1/games/game-1/players/missing/hand", nil, 404)
 }
+
 func TestWinnerZeroNegativeScoreAndEmptyHand(t *testing.T) {
 	b, err := os.ReadFile("../sm/testdata/last-trick.txtpb")
 	if err != nil {
@@ -237,6 +247,7 @@ func TestWinnerZeroNegativeScoreAndEmptyHand(t *testing.T) {
 	}
 	request(t, h, "POST", "/v1/games/game-1/deals", `{"playerId":"player-1"}`, 412)
 }
+
 func TestHTTPConcurrentCreates(t *testing.T) {
 	h := stateHTTP(t, sm.NewState())
 	const n = 30

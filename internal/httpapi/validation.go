@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"net/http"
+	"strings"
+
 	"github.com/KareemAraide/distributed-systems-41/api"
+
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers/legacy"
-	"net/http"
-	"strings"
 )
 
 // Validate against the same document served by /docs, including required fields

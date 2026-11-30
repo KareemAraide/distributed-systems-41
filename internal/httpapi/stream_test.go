@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"context"
+	"net/http"
+	"testing"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"net/http"
-	"testing"
 )
 
 type faulty struct {
@@ -19,6 +21,7 @@ type faulty struct {
 func (f *faulty) CreateGame(context.Context, *pb.CreateGameRequest) (*pb.CreateGameResponse, error) {
 	return nil, status.Error(f.code, "injected backend error")
 }
+
 func (f *faulty) GetGames(r *pb.GetGamesRequest, s grpc.ServerStreamingServer[pb.GetGamesResponse]) error {
 	g := &pb.Game{Id: r.GetGameIds()[0], Phase: pb.GamePhase_GAME_PHASE_WAITING, Players: []*pb.Player{{Id: "p", Name: "test", MinimumBid: 2}}}
 	if f.mode == "wrong-id" {
@@ -44,6 +47,7 @@ func (f *faulty) GetGames(r *pb.GetGamesRequest, s grpc.ServerStreamingServer[pb
 	}
 	return s.Send(&pb.GetGamesResponse{NodeId: "n1", Fin: true})
 }
+
 func (f *faulty) GetHand(r *pb.GetHandRequest, s grpc.ServerStreamingServer[pb.GetHandResponse]) error {
 	if err := s.Send(&pb.GetHandResponse{Item: &pb.GetHandResponse_Info{Info: &pb.HandInfo{GameId: r.GameId, PlayerId: r.PlayerId, NodeId: "n1", DealNumber: 1}}}); err != nil {
 		return err
@@ -62,6 +66,7 @@ func (f *faulty) GetHand(r *pb.GetHandRequest, s grpc.ServerStreamingServer[pb.G
 	}
 	return s.Send(&pb.GetHandResponse{Fin: true})
 }
+
 func TestStreamCompletion(t *testing.T) {
 	for _, tc := range []struct {
 		mode, path string
@@ -79,6 +84,7 @@ func TestStreamCompletion(t *testing.T) {
 		})
 	}
 }
+
 func TestTransportStatusMapping(t *testing.T) {
 	for _, tc := range []struct {
 		code codes.Code

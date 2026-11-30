@@ -1,9 +1,5 @@
-// STEPS 3-4 — The internal gRPC service (compile with make gen-proto).
-//
-//   * every RPC has its OWN request and response message
-//   * streams carry a variable number of items
-//   * errors are gRPC status codes, not fields in the messages
-//   * RPCs need not map 1:1 to REST operations
+// Internal API for the 41 game service. Generate Go bindings with make gen-proto.
+// Each RPC has its own request and response. Streams end with a fin-only message.
 syntax = "proto3";
 package game.v1;
 import "google/protobuf/field_mask.proto";
@@ -21,18 +17,16 @@ enum GamePhase {
   GAME_PHASE_UNSPECIFIED = 0;
   GAME_PHASE_WAITING = 1;
   GAME_PHASE_READY = 2;
-  reserved 3; // former cutting phase
-  GAME_PHASE_BIDDING = 4;
-  GAME_PHASE_PLAYING = 5;
-  GAME_PHASE_FINISHED = 6;
+  GAME_PHASE_BIDDING = 3;
+  GAME_PHASE_PLAYING = 4;
+  GAME_PHASE_FINISHED = 5;
 }
 enum DealStatus {
   DEAL_STATUS_UNSPECIFIED = 0;
-  reserved 1;
-  DEAL_STATUS_BIDDING = 2;
-  DEAL_STATUS_PLAYING = 3;
-  DEAL_STATUS_SKIPPED = 4;
-  DEAL_STATUS_COMPLETED = 5;
+  DEAL_STATUS_BIDDING = 1;
+  DEAL_STATUS_PLAYING = 2;
+  DEAL_STATUS_SKIPPED = 3;
+  DEAL_STATUS_COMPLETED = 4;
 }
 // Public state. Hands never appear in this message.
 message Game {
@@ -57,12 +51,11 @@ message Deal {
   DealStatus status = 2;
   int32 dealer_seat = 3;
   optional int32 next_seat = 4;
-  reserved 5; // cut_position
-  repeated Bid bids = 6;
-  repeated DealPlayerState player_states = 7;
-  int32 completed_tricks = 8;
-  Trick current_trick = 9;
-  Trick last_trick = 10;
+  repeated Bid bids = 5;
+  repeated DealPlayerState player_states = 6;
+  int32 completed_tricks = 7;
+  Trick current_trick = 8;
+  Trick last_trick = 9;
 }
 message DealPlayerState { string player_id = 1; int32 cards_remaining = 2; int32 tricks_won = 3; }
 message Bid { string player_id = 1; int32 amount = 2; int32 points = 3; }
@@ -77,15 +70,14 @@ message CreateGameRequest { string name = 1; }
 message CreateGameResponse { Game game = 1; string node_id = 2; }
 message GetGamesRequest {
   repeated string game_ids = 1; // 1-100 distinct IDs, in result order
-  reserved 2;
-  google.protobuf.FieldMask read_mask = 3;
+  google.protobuf.FieldMask read_mask = 2;
 }
 message GetGamesResponse {
   Game game = 1;
   string node_id = 2;
   bool fin = 3; // terminal message carries no game
 }
-message GetHandRequest { string game_id = 1; string player_id = 2; reserved 3; }
+message GetHandRequest { string game_id = 1; string player_id = 2; }
 message GetHandResponse {
   oneof item { HandInfo info = 1; string card = 2; }
   bool fin = 3; // metadata, zero or more cards, then a fin-only message

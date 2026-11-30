@@ -1,14 +1,15 @@
 package httpapi
 
 import (
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"slices"
 	"strings"
 
 	gamev1 "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/gen/rest"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 func gameResponseFromProto(game *gamev1.Game, nodeID string) (rest.GameResponse, error) {
@@ -149,6 +150,7 @@ func maskFromFields(value *rest.Fields) (*fieldmaskpb.FieldMask, error) {
 	mask.Normalize()
 	return mask, nil
 }
+
 func viewFromProto(g *gamev1.Game, mask *fieldmaskpb.FieldMask) (rest.GameView, error) {
 	if g == nil || g.GetId() == "" {
 		return rest.GameView{}, status.Error(codes.Internal, "missing game")
@@ -190,6 +192,7 @@ func viewFromProto(g *gamev1.Game, mask *fieldmaskpb.FieldMask) (rest.GameView, 
 	}
 	return out, nil
 }
+
 func actionFromREST(a rest.ActionBody) (*gamev1.GameAction, error) {
 	out := &gamev1.GameAction{GameId: a.GameId}
 	count := 0
@@ -214,6 +217,7 @@ func actionFromREST(a rest.ActionBody) (*gamev1.GameAction, error) {
 	}
 	return out, nil
 }
+
 func validWireCard(card string) bool {
 	if len(card) < 2 || !strings.Contains("CDSH", card[len(card)-1:]) {
 		return false

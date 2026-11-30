@@ -45,9 +45,8 @@ every scoring band, rollback, determinism, snapshots and detached responses.
 
 ## 4. Executor
 
-`internal/executor/executor.go` is adapted from the supplied skeleton.
-TODO 1-5 are implemented. A request has its command and a capacity-one reply
-channel. Submit waits to enqueue, then waits for its own result. Both waits
+`internal/executor/executor.go` owns the queue and live state.
+A request has its command and a capacity-one reply channel. Submit waits to enqueue, then waits for its own result. Both waits
 observe cancellation and the stopped channel.
 
 One Run goroutine takes requests in FIFO queue order and calls Execute.

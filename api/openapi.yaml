@@ -1,21 +1,9 @@
 openapi: 3.0.3
-# ---------------------------------------------------------------------------
-# STEP 1 — Service semantics as an OpenAPI document.
-#
-# Edit this file in the Swagger Editor (/editor once the server runs, or
-# https://editor.swagger.io) and fix every warning. Then `make gen-rest`.
-#
-# This file describes the running EXAMPLE, a key-value store. Students do
-# not implement it: replace it with your own service, keeping the structure:
-#   * every operation has an operationId  -> becomes a Go method name
-#   * reusable pieces live in components (schemas, parameters, responses)
-#   * reads take a `consistency` query parameter
-#   * errors are application/problem+json (RFC 9457)
-# ---------------------------------------------------------------------------
-# API for the card game 41.
-# Part II reads select public fields; consistency options are deferred.
+# REST API for 41. Run make gen-rest after editing.
+# Reads select public fields; writes apply validated game actions.
+# Errors use application/problem+json.
 info:
-  title: Replicated 41 Card Game
+  title: 41 Card Game
   version: 2.0.0
   description: 'Four players, seats 0-3 increasing to the right; opposite seats are teammates.
 
