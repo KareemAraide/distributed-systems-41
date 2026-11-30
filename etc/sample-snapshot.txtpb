@@ -8,8 +8,8 @@ games { key: "game-1" value {
  phase: GAME_PHASE_READY
  participants { id: "player-1" name: "Kareem" seat: 0 }
  participants { id: "player-2" name: "Awes" seat: 1 }
- participants { id: "player-3" name: "Dana" seat: 2 }
- participants { id: "player-4" name: "Sami" seat: 3 }
+ participants { id: "player-3" name: "Max" seat: 2 }
+ participants { id: "player-4" name: "Will" seat: 3 }
 } }
 }
 applied: 0
