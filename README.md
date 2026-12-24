@@ -38,7 +38,9 @@ See [TUTORIAL.md](TUTORIAL.md) for a live walkthrough.
 | `etc/cluster.sh up 3 --rlog=paxos` | III-C, generic SMR on each node’s Paxos log |
 
 Replace 3 with 5 for a larger group. Add `--local` to run servers as host
-processes with etcd still in Docker. Run `etc/cluster.sh down` between clusters.
+processes with etcd still in Docker. Local gRPC ports start at 50050.
+If that range is busy, the script tries 25050 and prints the selected range.
+Run `etc/cluster.sh down` between clusters.
 During a run, `kill n2` and `restart n2` preserve its Paxos journal. Bringing
 the cluster down ends the execution and discards its data.
 

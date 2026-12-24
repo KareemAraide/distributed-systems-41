@@ -184,6 +184,31 @@ start_sequencer() {
 }
 pid() { cat "$DIR/$1.pid" 2>/dev/null || true; }
 
+# Linux can allocate 50050-50055 as client ports during an earlier demo.
+# Keep the course defaults when free, otherwise use a lower range for this run.
+local_grpc_base() {
+  python3 - "$GRPC" "$1" <<'PY'
+import errno, socket, sys
+default, size = map(int, sys.argv[1:])
+for base in (default, 25050):
+    try:
+        for port in range(base, base + size + 1):
+            with socket.create_server(("", port)):
+                pass
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE:
+            raise
+        print(f"cluster.sh: local gRPC port {port} is busy", file=sys.stderr)
+        continue
+    if base != default:
+        print(f"cluster.sh: using local gRPC ports {base}-{base+size}", file=sys.stderr)
+    print(base)
+    break
+else:
+    sys.exit("cluster.sh: no free local gRPC range")
+PY
+}
+
 up() {
   local n=${1:-} m=docker rlog=0 a
   [[ $n =~ ^[0-9]+$ ]] && ((n >= 1)) || die "usage: cluster.sh up N [--local] [--rlog[=paxos]] [--no-dashboard]"
@@ -200,10 +225,11 @@ up() {
   [ -f "$DIR/state" ] && die "a cluster is running: etc/cluster.sh down first"
   load_dashboard
   mkdir -p "$DIR"
+  make build >/dev/null
   if [ "$m" = local ]; then
+    GRPC=$(local_grpc_base "$n")
     mktemp -d "$DIR/acceptors.XXXXXXXX" >"$DIR/storage"
   fi
-  make build >/dev/null
   if [ $m = docker ]; then docker build -q -f docker/Dockerfile -t $IMAGE . >/dev/null; fi
   compose $m "$n" >"$COMPOSE_FILE"
   $COMPOSE up -d etcd
