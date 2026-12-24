@@ -1,6 +1,6 @@
 package main
 
-// PART III-A — given, except TODO 4-7. A node starts with two settings only:
+// PART III-A — A node starts with two settings only:
 //
 //	server -etcd http://etcd:2379 -id n3      (or ETCD_ENDPOINTS=..., NODE_ID=...)
 //
@@ -78,12 +78,13 @@ func joinCluster(ctx context.Context, id, httpAddr, grpcAddr *string) Cluster {
 	}
 	app, srv := cl.AppConfig(), cl.ServerConfig()
 
-	// TODO 4: listen on the ports from etcd: set *httpAddr and *grpcAddr
-	// (":<port>") from srv.HTTPPort and srv.GRPCPort.
-
-	// TODO 5: start from app.InitialSnapshot, unless -snapshot was given:
-	// if it is set and !isSet("snapshot"), flag.Set("snapshot", ...).
-	_ = app
+	*httpAddr = fmt.Sprintf(":%d", srv.HTTPPort)
+	*grpcAddr = fmt.Sprintf(":%d", srv.GRPCPort)
+	if !isSet("snapshot") {
+		if err := flag.Set("snapshot", app.InitialSnapshot); err != nil {
+			log.Fatal(err)
+		}
+	}
 
 	log.Printf("[%s] joined as node %d of %d (REST %d, gRPC %d)",
 		*id, cl.Self().Index, cl.Params().Size, srv.HTTPPort, srv.GRPCPort)
@@ -112,8 +113,9 @@ func useSequencer(ctx context.Context, cl Cluster) executor.Log {
 // markReady announces in etcd (cluster/ready/<num>) that this node serves.
 func markReady(ctx context.Context, cl Cluster) {
 
-	// TODO 6: mark this node ready in etcd (cl.SetReady); log an error.
-
+	if err := cl.SetReady(ctx, true); err != nil {
+		log.Printf("mark ready: %v", err)
+	}
 }
 
 // leave revokes this node's lease, so the others see it gone at once.
@@ -121,10 +123,9 @@ func leave(cl Cluster) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	// TODO 7: leave the cluster (cl.Leave): its lease is revoked, so the
-	// others see this node gone at once instead of after the TTL.
-	_ = ctx
-
+	if err := cl.Leave(ctx); err != nil {
+		log.Printf("leave: %v", err)
+	}
 }
 
 // statusHandler serves GET /status: this node, the cluster parameters, every

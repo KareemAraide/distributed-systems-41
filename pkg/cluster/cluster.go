@@ -1,7 +1,7 @@
 // Package cluster keeps the cluster configuration in etcd and a typed, live
 // copy of it (ClusterState) in every process.
 //
-// PART III-A — given, except TODO 1-3. A node starts with two settings only, the etcd
+// PART III-A — A node starts with two settings only, the etcd
 // endpoints and its server id; everything else is in etcd, under one
 // namespace /<ns>/ (default /smr/), described by meta/schema/spec:
 //
@@ -83,9 +83,6 @@ type Event struct {
 var kindNames = [...]string{"SlotClaimed", "SlotFreed", "PeerAddr", "NodeAlive", "NodeCrashed", "NodeReady", "NodeNotReady"}
 
 func (k EventKind) String() string { return kindNames[k] }
-
-// errNotImplemented is returned by the TODOs of the template.
-var errNotImplemented = errors.New("not implemented")
 
 var (
 	ErrNotInitialised = errors.New("cluster: namespace not initialised (smrctl config init)")
@@ -219,11 +216,9 @@ func loadWait[A, S any](ctx context.Context, kv clientv3.KV, limit time.Duration
 // publishAddr writes this server's address under membership/servers/.
 func (c *etcdCluster[A, S]) publishAddr(ctx context.Context, a NetAddr) error {
 
-	// TODO 2: publish where this server is: put hostnameKey(c.id) = a.Hostname
-	// and portKey(c.id) = a.Port in ONE transaction (no condition), so that
-	// nobody ever reads a new hostname with an old port.
-	return errNotImplemented
-
+	_, err := c.kv.Txn(ctx).Then(clientv3.OpPut(hostnameKey(c.id), a.Hostname),
+		clientv3.OpPut(portKey(c.id), fmt.Sprint(a.Port))).Commit()
+	return err
 }
 
 // republish asks addr every second and publishes it again when it changed.
@@ -285,12 +280,12 @@ func claimSlot[A, S any](ctx context.Context, kv clientv3.KV, st *ClusterState[A
 	try := func(i NodeIndx) (bool, error) {
 		key := st.Params.IndexKey(PrefixSlots, i)
 
-		// TODO 1: claim slot i: in ONE transaction, put key = id only if the key
-		// does not exist yet (compare its CreateRevision with 0). Return whether
-		// the transaction succeeded (false: another server has the slot).
-		_ = key
-		return false, errNotImplemented
-
+		res, err := kv.Txn(ctx).If(clientv3.Compare(clientv3.CreateRevision(key), "=", 0)).
+			Then(clientv3.OpPut(key, string(id))).Commit()
+		if err != nil {
+			return false, err
+		}
+		return res.Succeeded, nil
 	}
 	for range 1 + randN(ceilLog2(n)+1) {
 		i := NodeIndx(randN(n))
@@ -518,11 +513,12 @@ func (c *etcdCluster[A, S]) Consensus() (algorithm, endpoint string) {
 func (c *etcdCluster[A, S]) SetReady(ctx context.Context, ready bool) error {
 	key := c.Params().IndexKey(PrefixReady, c.self)
 
-	// TODO 3: ready: put key (any value, e.g. the time) with this node's lease
-	// c.lease, so that it disappears with the node; not ready: delete key.
-	_ = key
-	return errNotImplemented
-
+	if !ready {
+		_, err := c.kv.Delete(ctx, key)
+		return err
+	}
+	_, err := c.kv.Put(ctx, key, string(c.id), clientv3.WithLease(c.lease))
+	return err
 }
 
 // WaitReadyQuorum blocks until at least Quorum() nodes are ready.

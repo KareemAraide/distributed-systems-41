@@ -108,7 +108,7 @@ EOF
   done
 }
 
-# configs <mode> <N>: the example's configuration files for smrctl config init.
+# configs <mode> <N>: the game's configuration files for smrctl config init.
 # T (config/app/) is AppConfig, T' (config/servers/) is ServerConfig in
 # cmd/server/cluster.go; each comes with its JSON Schema.
 configs() {
