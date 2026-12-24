@@ -7,18 +7,16 @@ package grpcsvc
 import (
 	"context"
 	"fmt"
-
 	"sync"
 	"testing"
 	"time"
-
-	"google.golang.org/protobuf/proto"
 
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/pkg/cluster"
 	"github.com/KareemAraide/distributed-systems-41/pkg/rlog"
 	"github.com/KareemAraide/distributed-systems-41/pkg/rlog/impl/sequencer"
 	"github.com/KareemAraide/distributed-systems-41/pkg/smr"
+	"google.golang.org/protobuf/proto"
 )
 
 type appCfg struct{}

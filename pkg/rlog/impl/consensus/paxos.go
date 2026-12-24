@@ -67,14 +67,25 @@ func (s *Server) Prepare(ctx context.Context, b *pb.Ballot) (*pb.Vote, error) {
 	if !s.active.Load() {
 		return nil, status.Error(codes.Unavailable, "starting")
 	}
-	return s.disk.vote(b, false, nil)
+	v, err := s.disk.vote(b, false, nil)
+	return s.response(v, err)
 }
 func (s *Server) Accept(ctx context.Context, p *pb.Proposal) (*pb.Vote, error) {
 	if !s.active.Load() {
 		return nil, status.Error(codes.Unavailable, "starting")
 	}
-	return s.disk.vote(p.GetBallot(), true, p.GetValue())
+	v, err := s.disk.vote(p.GetBallot(), true, p.GetValue())
+	return s.response(v, err)
 }
+
+// Check the responder slot, since a changed Docker address can be reused.
+func (s *Server) response(v *pb.Vote, err error) (*pb.Vote, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &pb.Vote{Promised: v.Promised, Accepted: v.Accepted, Value: v.Value, Member: uint32(s.id)}, nil
+}
+
 func (s *Server) Decide(ctx context.Context, d *pb.Decision) (*pb.Ack, error) {
 	if err := s.learn(d.Slot, d.Value); err != nil {
 		return nil, err
@@ -103,6 +114,9 @@ func (s *Server) phase(ctx context.Context, b *pb.Ballot, own *pb.Vote, call fun
 			var v *pb.Vote
 			if c, err := s.peer(i); err == nil {
 				v, _ = call(ctx, c)
+				if v != nil && int(v.Member) != i {
+					v = nil
+				}
 			}
 			replies <- v
 		}()

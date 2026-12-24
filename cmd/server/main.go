@@ -18,19 +18,13 @@ import (
 	"syscall"
 	"time"
 
-	"fmt"
 	"github.com/KareemAraide/distributed-systems-41/api"
 	gamev1 "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
-	paxospb "github.com/KareemAraide/distributed-systems-41/gen/paxos/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/grpcsvc"
 	"github.com/KareemAraide/distributed-systems-41/internal/httpapi"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
 	"github.com/KareemAraide/distributed-systems-41/pkg/cluster"
-	"github.com/KareemAraide/distributed-systems-41/pkg/rlog"
 	"github.com/KareemAraide/distributed-systems-41/pkg/rlog/impl/consensus"
-	"github.com/KareemAraide/distributed-systems-41/pkg/smr"
-	"path/filepath"
-
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/reflection"
@@ -71,46 +65,28 @@ func main() {
 	var node *gameNode
 	var logServer *consensus.Server
 	var omega *cluster.Omega
-	if cl == nil {
+	var alg string
+	if cl != nil {
+		alg, _ = cl.Consensus()
+	}
+	switch {
+	case cl == nil:
 		game = grpcsvc.New(ctx, *id, state, applied)
-	} else {
-		if alg, _ := cl.Consensus(); alg == "" {
-			game = grpcsvc.NewWith(*id, grpcsvc.NewLogExecutor(ctx, *id, state, useSequencer(ctx, cl)))
-		} else {
-			var opt smr.Options
-			if alg == "paxos" {
-				omega = cluster.NewOmega(cl.Params().Size)
-				dial, closePeers := consensus.DialPeers(cl.Members)
-				defer closePeers()
-				path := filepath.Join(envOr("PAXOS_DATA", "data"), fmt.Sprintf("slot-%d.wal", cl.Self().Index))
-				logServer, err = consensus.New(ctx, int(cl.Self().Index), cl.Params().Size, path, dial, omega)
-				if err != nil {
-					log.Fatalf("open acceptor: %v", err)
-				}
-				defer logServer.Close()
-				paxospb.RegisterPaxosServer(gs, logServer)
-				rlog.RegisterLocal(logServer)
-				opt.Resubmit = omega.Changes()
-				if logServer.Restarted() {
-					log.Print("recovering before serving")
-					if err = logServer.Recover(ctx); err != nil {
-						log.Fatalf("recovery: %v", err)
-					}
-					log.Printf("recovered log through %d", logServer.Index())
-				}
+	case alg == "":
+		game = grpcsvc.NewWith(*id, grpcsvc.NewLogExecutor(ctx, *id, state, useSequencer(ctx, cl)))
+	default:
+		var closeLog func()
+		node, logServer, omega, closeLog = useLog(ctx, cl, gs, sm.TakeSnapshot(state, applied))
+		defer closeLog()
+		go func() {
+			select {
+			case <-ctx.Done():
+			case <-node.Done():
+				log.Printf("SMR stopped: %v", node.Err())
+				stop()
 			}
-			node = useLog(ctx, cl, sm.TakeSnapshot(state, applied), opt)
-			defer node.Close(context.Background())
-			go func() {
-				select {
-				case <-ctx.Done():
-				case <-node.Done():
-					log.Printf("SMR stopped: %v", node.Err())
-					stop()
-				}
-			}()
-			game = grpcsvc.NewWith(*id, grpcsvc.SubmitFunc(node.Execute))
-		}
+		}()
+		game = grpcsvc.NewWith(*id, grpcsvc.SubmitFunc(node.Execute))
 	}
 	gamev1.RegisterGameServiceServer(gs, game)
 	reflection.Register(gs) // lets you poke the server with grpcurl

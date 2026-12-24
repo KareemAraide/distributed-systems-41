@@ -96,11 +96,16 @@ func (r *resubmitLog[C]) CommitIndex(ctx context.Context) (uint64, error) {
 // resubmitter is the background goroutine: on every signal it resends the
 // entire buffer.
 func (r *resubmitLog[C]) resubmitter(ctx context.Context) {
+	// A remote leader may step down briefly between two local observations.
+	// Retry outstanding references periodically as well as on leader changes.
+	retry := time.NewTicker(time.Second)
+	defer retry.Stop()
 	backoff := backoffMin
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-retry.C:
 		case <-r.signal: // injected: resend at once
 		case <-r.wake: // a TryAppend failed: resend after a backoff
 			select {

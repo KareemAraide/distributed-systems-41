@@ -2,6 +2,7 @@ package grpcsvc
 
 import (
 	"context"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
 	"github.com/KareemAraide/distributed-systems-41/pkg/smr/executor"

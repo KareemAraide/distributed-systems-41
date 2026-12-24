@@ -151,8 +151,8 @@ func Connect[A, S any](ctx context.Context, cl cluster.Cluster[A, S]) (rlogv1.Re
 // memberAddrs lists the alive members' addresses, this node first. With
 // leaderOnly, only the leader's.
 //
-// TODO (Part III, failure detector and Omega): the leader is the alive
-// member with the lowest index, until your Omega decides it.
+// The legacy leader endpoint uses the first live slot. The Paxos deployment
+// selects endpoint local and resolves the actual leader through Omega.
 func memberAddrs[A, S any](cl cluster.Cluster[A, S], leaderOnly bool) []string {
 	self := cl.Self()
 	var addrs []string

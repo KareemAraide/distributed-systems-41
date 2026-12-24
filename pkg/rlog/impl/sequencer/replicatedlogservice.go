@@ -2,7 +2,7 @@
 // sequencer. Every TryAppend is committed at once, in the order the calls
 // take the lock; a ref is committed at most once.
 //
-// PART III-B — mostly given: TODO 17-18 complete it.
+// Part III-B reference log.
 
 package sequencer
 

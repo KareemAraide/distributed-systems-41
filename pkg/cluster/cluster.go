@@ -183,6 +183,7 @@ func (c *etcdCluster[A, S]) join(ctx context.Context) error {
 		return err
 	}
 	st.Alive[c.self] = true
+	delete(st.Ready, c.self)
 	c.st = st
 	// 5. Watch from R+1 (our own writes arrive as events too; applying them is idempotent).
 	go c.maintainLease(wctx, st.Params)
@@ -526,7 +527,7 @@ func (c *etcdCluster[A, S]) Params() Params {
 	return c.st.Params
 }
 
-func (c *etcdCluster[A, S]) AppConfig() A             { return c.st.App } // fixed after Join
+func (c *etcdCluster[A, S]) AppConfig() A             { c.mu.RLock(); defer c.mu.RUnlock(); return c.st.App } // fixed after Join
 func (c *etcdCluster[A, S]) ServerConfig() S          { return c.srvCfg }
 func (c *etcdCluster[A, S]) Quorum() int              { return c.Params().Quorum() }
 func (c *etcdCluster[A, S]) Client() *clientv3.Client { return c.cli }

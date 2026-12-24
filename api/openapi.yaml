@@ -4,7 +4,7 @@ openapi: 3.0.3
 # Errors use application/problem+json.
 info:
   title: 41 Card Game
-  version: 2.0.0
+  version: 3.0.0
   description: 'Four players, seats 0-3 increasing to the right; opposite seats are teammates.
 
     The creator sits at 0 and is the first dealer. Membership is fixed after the first deal starts.
@@ -35,7 +35,7 @@ info:
 
     If both teams qualify, it is a draw for now and play continues. Otherwise continue until a team wins.
 
-    Every read and write goes through one executor. An entire batch is one atomic command.
+    Cluster reads and writes share a linearizable log. An entire batch is one atomic command.
 
     GetGames serves single and multiple reads; FieldMask selects public sections. IDs are always included.
 
@@ -46,10 +46,9 @@ info:
     Hands and deck order are absent from public snapshots. Clients are trusted to use their own player
     IDs.
 
-    State is in memory. Startup restores a prototext snapshot or starts empty; there is no automatic persistence.
+    Standalone startup uses the configured snapshot. A restarting Paxos replica restores votes and replays the log.
 
-    A timeout after enqueue does not establish whether a write executed. Writes are not automatically
-    retried.'
+    A timed-out write may still execute. Internal retries reuse its ID. Repeating a POST creates a new request.'
 servers:
 - url: /v1
   description: This server

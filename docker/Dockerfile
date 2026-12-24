@@ -5,7 +5,7 @@
 #   docker run --entrypoint /app/sequencer game41-node -etcd URL
 # gen/ must exist (make build): protoc is not in the build image.
 
-# Shown in the assignment PDF: `VI.1, p. VI.1
+# Shown in the assignment PDF: §VI.1, p. VI.1
 
 FROM golang:1.26 AS build
 WORKDIR /src

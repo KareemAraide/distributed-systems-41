@@ -35,7 +35,7 @@ type Config[S any] struct {
 // Options apply to Start and StartOn.
 type Options struct {
 	// Initial, if set, is a marshaled State to start from (Restore instead
-	// of Make), e.g. the kv store's initial snapshot.
+	// of Make), e.g. the application's initial snapshot.
 	Initial []byte
 	// Resubmit, if set, are extra signals to resend the commands not yet
 	// committed (e.g. leader failure detected). A failed append always is one.

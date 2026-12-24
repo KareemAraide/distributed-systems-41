@@ -2,14 +2,15 @@ package consensus
 
 import (
 	"context"
+	"log"
+	"time"
+
 	pb "github.com/KareemAraide/distributed-systems-41/gen/paxos/v1"
 	logpb "github.com/KareemAraide/distributed-systems-41/gen/rlog/v1"
 	"github.com/KareemAraide/distributed-systems-41/pkg/rlog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"log"
-	"time"
 )
 
 // deliver only sees decisions in instance order. Number the first occurrence

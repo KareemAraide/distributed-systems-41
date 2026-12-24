@@ -54,7 +54,7 @@ func DialPeers(members func() []cluster.Member) (Peer, func()) {
 func (s *Server) Probe(_ context.Context, r *pb.Cursor) (*pb.Progress, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := &pb.Progress{Prefix: s.prefix, Used: max(s.prefix, s.disk.high()), Busy: len(s.pending) > 0}
+	p := &pb.Progress{Prefix: s.prefix, Used: max(s.prefix, s.high.Load(), s.disk.high()), Busy: len(s.pending) > 0, Member: uint32(s.id)}
 	// Bound each response, including recovery from a long outage.
 	size := 0
 	for i := r.Next; i < s.prefix && len(p.Missing) < 128; i++ {
@@ -101,7 +101,7 @@ func (s *Server) probe(parent context.Context) (int, uint64, error) {
 		case <-ctx.Done():
 			return count, high, nil
 		case obs := <-replies:
-			if obs.p == nil {
+			if obs.p == nil || int(obs.p.Member) != obs.id {
 				continue
 			}
 			count++
