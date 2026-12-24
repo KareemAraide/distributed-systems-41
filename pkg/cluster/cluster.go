@@ -97,16 +97,19 @@ type subscriber struct {
 }
 
 type etcdCluster[A, S any] struct {
-	cli    *clientv3.Client
-	ns     string
-	kv     clientv3.KV      // namespaced: keys relative to /<ns>/
-	w      clientv3.Watcher // namespaced
-	lease  clientv3.LeaseID
-	self   NodeIndx
-	id     ServerID
-	srvCfg S
-	addrFn func(S) (NetAddr, error)
-	cancel context.CancelFunc
+	cli     *clientv3.Client
+	ns      string
+	kv      clientv3.KV      // namespaced: keys relative to /<ns>/
+	w       clientv3.Watcher // namespaced
+	lost    chan struct{}
+	leaseMu sync.Mutex
+	ready   bool
+	lease   clientv3.LeaseID
+	self    NodeIndx
+	id      ServerID
+	srvCfg  S
+	addrFn  func(S) (NetAddr, error)
+	cancel  context.CancelFunc
 
 	mu      sync.RWMutex
 	st      *ClusterState[A, S]
@@ -128,6 +131,7 @@ func Join[A, S any](ctx context.Context, endpoints []string, ns string, id Serve
 	pfx := "/" + ns + "/"
 	c := &etcdCluster[A, S]{
 		cli:     cli,
+		lost:    make(chan struct{}, 1),
 		ns:      pfx,
 		kv:      namespace.NewKV(cli.KV, pfx),
 		w:       namespace.NewWatcher(cli.Watcher, pfx),
@@ -172,14 +176,16 @@ func (c *etcdCluster[A, S]) join(ctx context.Context) error {
 	}
 	st.Addrs[c.id] = a
 	// 4. Lease owned by this node: liveness now, ready later.
-	if err := c.startLease(ctx, st.Params); err != nil {
+	wctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	if err := c.startLease(ctx, wctx, st.Params); err != nil {
+		cancel()
 		return err
 	}
 	st.Alive[c.self] = true
 	c.st = st
 	// 5. Watch from R+1 (our own writes arrive as events too; applying them is idempotent).
-	wctx, cancel := context.WithCancel(context.Background())
-	c.cancel = cancel
+	go c.maintainLease(wctx, st.Params)
 	go c.watch(wctx, st.Rev+1)
 	go c.republish(wctx, a)
 	log.Printf("[%s] joined as node %d of %d at %v", c.id, c.self, st.Params.Size, a)
@@ -243,27 +249,61 @@ func (c *etcdCluster[A, S]) republish(ctx context.Context, last NetAddr) {
 
 // startLease grants the lease that keeps cluster/liveness/<num> alive and
 // keeps it alive in the background.
-func (c *etcdCluster[A, S]) startLease(ctx context.Context, p Params) error {
+func (c *etcdCluster[A, S]) startLease(ctx, life context.Context, p Params) error {
 	g, err := c.cli.Grant(ctx, int64(p.TTL/time.Second))
 	if err != nil {
 		return err
 	}
-	c.lease = g.ID
-	if _, err := c.kv.Put(ctx, p.IndexKey(PrefixLiveness, c.self),
-		time.Now().UTC().Format(time.RFC3339), clientv3.WithLease(c.lease)); err != nil {
+	c.leaseMu.Lock()
+	defer c.leaseMu.Unlock()
+	ops := []clientv3.Op{clientv3.OpPut(p.IndexKey(PrefixLiveness, c.self), time.Now().UTC().Format(time.RFC3339), clientv3.WithLease(g.ID))}
+	if c.ready {
+		ops = append(ops, clientv3.OpPut(p.IndexKey(PrefixReady, c.self), string(c.id), clientv3.WithLease(g.ID)))
+	} else {
+		// An immediate restart can precede expiration of the previous process's lease.
+		ops = append(ops, clientv3.OpDelete(p.IndexKey(PrefixReady, c.self)))
+	}
+	if _, err = c.kv.Txn(ctx).Then(ops...).Commit(); err != nil {
 		return err
 	}
-	// KeepAlive renews about every TTL/3; the channel must be drained.
-	ka, err := c.cli.KeepAlive(context.Background(), c.lease)
+	ka, err := c.cli.KeepAlive(life, g.ID)
 	if err != nil {
 		return err
 	}
+	c.lease = g.ID
 	go func() {
 		for range ka {
 		}
-		log.Printf("[%s] lease of node %d ended", c.id, c.self)
+		if life.Err() == nil {
+			select {
+			case c.lost <- struct{}{}:
+			default:
+			}
+		}
 	}()
 	return nil
+}
+
+// A long pause can outlast the lease. Reattach both ephemeral keys on return.
+func (c *etcdCluster[A, S]) maintainLease(ctx context.Context, p Params) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.cli.Ctx().Done():
+			return
+		case <-c.lost:
+		}
+		for ctx.Err() == nil && c.cli.Ctx().Err() == nil {
+			attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
+			err := c.startLease(attempt, ctx, p)
+			cancel()
+			if err == nil {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
 }
 
 // Shown in the assignment PDF: §VI.2, p. VI.3
@@ -512,6 +552,9 @@ func (c *etcdCluster[A, S]) Consensus() (algorithm, endpoint string) {
 
 func (c *etcdCluster[A, S]) SetReady(ctx context.Context, ready bool) error {
 	key := c.Params().IndexKey(PrefixReady, c.self)
+	c.leaseMu.Lock()
+	defer c.leaseMu.Unlock()
+	c.ready = ready
 
 	if !ready {
 		_, err := c.kv.Delete(ctx, key)
@@ -540,7 +583,9 @@ func (c *etcdCluster[A, S]) WaitReadyQuorum(ctx context.Context) error {
 
 func (c *etcdCluster[A, S]) Leave(ctx context.Context) error {
 	c.cancel()
-	_, err := c.cli.Revoke(ctx, c.lease) // liveness + ready vanish together
+	c.leaseMu.Lock()
+	_, err := c.cli.Revoke(ctx, c.lease)
+	c.leaseMu.Unlock() // liveness + ready vanish together
 	if cerr := c.cli.Close(); err == nil {
 		err = cerr
 	}
