@@ -1,4 +1,6 @@
-# Working through Part II
+# 41 implementation and live demonstration
+
+## Part II foundations
 
 Start in this repository in WSL. The implementation follows sections 5-9 of the
 Part II assignment. The official PDFs and template are in `grades.cs/` locally.
@@ -18,7 +20,7 @@ make gen-proto
 make gen-rest
 ```
 
-Generated files in `gen/` are checked in, but regenerated from the contracts.
+`make gen` creates `gen/` from the contracts before build and test.
 
 ## 2. State transitions
 
@@ -81,4 +83,73 @@ injection is covered by the Go HTTP tests rather than special production routes.
 
 For manual exploration, run `make run`, visit `/docs`, then `make run2` in
 another terminal. `./etc/demo.sh` creates its own games each time.
-The private meeting guide explains the syntax and every changed source file.
+
+## 6. From one game service to many replicas
+
+Follow `joinCluster` in `cmd/server/main.go` before socket binding. `-etcd` or
+`ETCD_ENDPOINTS` enables membership. Identity comes from `-id` or `NODE_ID`.
+`etc/cluster.sh` writes application and server schemas with `smrctl`, including
+the path to the common snapshot and overrides for local processes.
+
+* In III-A, `pkg/cluster/cluster.go` claims a stable slot with create-only
+  transactions. Address fields change together. A lease keeps liveness and
+  readiness current. `Members` returns the current view and `Subscribe` provides
+  a stream of changes.
+* `useSequencer` and `grpcsvc.NewLogExecutor` pair a request with its origin
+  and reply channel. Reconnect resumes at the first undelivered index.
+* In III-B, `cmd/server/uselog.go` supplies the game adapter in
+  `internal/grpcsvc/smrapp.go` to `smr.StartOn`. Compare `pkg/smr/replica.go`
+  and `pkg/smr/resubmit.go` with the local queue. Acceptance means a proposal
+  was taken. Execution of the committed entry produces the result.
+* In III-C, the same code registers the local log and Paxos peer API.
+  `pkg/cluster/omega.go` combines leased membership with direct responses and
+  decision progress. The lowest eligible slot has priority. A node can be
+  alive in etcd while unreachable by its peers.
+* `pkg/rlog/impl/consensus/storage.go` recovers the vote journal. `paxos.go`
+  chooses a unique ballot, adopts the highest accepted value and waits for
+  majority acceptance. `log.go` exposes the contiguous prefix. `peers.go`
+  repairs missed decisions and recovers previous instances after a crash.
+
+## 7. Live demonstration
+
+Start a fresh cluster with `etc/cluster.sh up 3 --rlog=paxos`. Check for
+`paxos` and an empty sequencer address. See [docker/README.md](docker/README.md)
+for the optional dashboard.
+
+```sh
+etc/cluster.sh status
+curl -fsS localhost:8081/status
+curl -fsS localhost:8081/v1/games/game-1
+curl -fsS -H 'Content-Type: application/json' -d '{"name":"Dealer"}' localhost:8081/v1/games
+```
+
+On a fresh snapshot the created ID is `game-2`. If there were earlier writes,
+use the ID in the returned game.
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"name":"East","seat":1}' localhost:8082/v1/games/game-2/players
+curl -fsS localhost:8083/v1/games/game-2
+GAME_CLUSTER=1 etc/demo.sh http://localhost:8081 http://localhost:8083
+etc/check-cluster.sh 3
+python3 etc/failover.py
+etc/check-cluster.sh
+etc/cluster.sh down
+```
+
+The demo checks all nine REST operations and plays a full deal. The failover
+script identifies the actual leader, pauses it during writes, restarts a follower
+and then the leader, isolates and heals a Docker node, and verifies private
+hands and every acknowledged creation. On five nodes it crashes two replicas
+together. The argument `3` to the checker selects checks 1–3 regardless of size.
+
+## 8. Debugging
+
+- `etc/cluster.sh logs n2` shows recovery and leader changes.
+- `etc/cluster.sh etcd get --prefix /smr/` inspects configuration and health.
+- `etc/cluster.sh pause n2` pairs with `unpause n2`. `kill n2` pairs with
+  `restart n2`. `isolate n2` pairs with `heal n2` in Docker.
+- If tests skip etcd, start a cluster and set `ETCD_TEST_ENDPOINT` as shown
+  in the README. Test namespaces are independent of the live game.
+- If Compose cannot connect, check `docker info` in the same WSL shell. If
+  ports conflict, stop the previous assignment cluster first.
+- Run `make clean` after shutdown to delete regenerated bindings and binaries.

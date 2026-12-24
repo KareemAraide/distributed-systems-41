@@ -1,6 +1,6 @@
 # Security policy
 
-This is a university distributed-systems assignment. Part II is a stateful
+This is a university distributed-systems assignment. Part III is a replicated
 REST/gRPC game service intended for a trusted development environment.
 
 ## Reporting a vulnerability
@@ -22,7 +22,9 @@ steps. Do not post credentials, private data, or working exploits publicly.
 - Game capacity and batch/name limits bound logical application inputs.
 - State and snapshots include private hands; keep snapshot files private when
   they contain data from an actual session.
-- State is in memory; there is no automatic persistence or request deduplication.
+- Acceptor journals include command payloads. Treat them as private, like snapshots.
+- Internal resubmissions reuse command IDs. Repeating a POST can repeat its effects.
+- The optional dashboard has Docker socket access. Use it only on trusted hosts.
 
 An externally deployed version would need authentication, authorization,
 transport security, resource controls and a separate deployment review.

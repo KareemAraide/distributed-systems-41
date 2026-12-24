@@ -1,9 +1,70 @@
-# 41 — Practical Assignment, Part II
+# 41 — Distributed Systems, Part III
 
-A four-player game service with state kept in memory. REST requests call gRPC, and every read or write goes through one
-executor goroutine.
+Play a four-player card game through any replica. Each node runs the REST API,
+GameService and a deterministic state machine. Paxos tolerates one failed node
+in a group of three and two in a group of five while a majority can communicate.
 
-## Run in WSL
+## Quick start in Ubuntu or WSL 2
+
+Install Go 1.26+, protoc, GNU Make, Bash, curl, Python 3 and Docker with Compose.
+Start in the source root (`src/` in the ZIP). Bindings and binaries are generated
+on demand. The first build downloads Go modules and Docker images.
+
+```sh
+make setup
+make build
+make test
+etc/cluster.sh up 3 --rlog=paxos --no-dashboard
+etc/cluster.sh status
+curl -fsS localhost:8081/status
+curl -fsS localhost:8082/v1/games/game-1
+etc/check-cluster.sh
+GAME_CLUSTER=1 etc/demo.sh http://localhost:8081 http://localhost:8083
+python3 etc/failover.py
+ETCD_TEST_ENDPOINT=http://127.0.0.1:2379 go test -race -count=1 ./...
+etc/cluster.sh down
+make clean
+```
+
+The checks intentionally interrupt test replicas. Use a fresh course cluster.
+Keep ports 2379 and 8081–8085 free. The optional dashboard uses 8080.
+See [TUTORIAL.md](TUTORIAL.md) for a live walkthrough.
+
+| Start command | Ordering |
+|---|---|
+| `make run` | Standalone FIFO executor |
+| `etc/cluster.sh up 3` | III-A, shared sequencer |
+| `etc/cluster.sh up 3 --rlog` | III-B, generic SMR on the sequencer |
+| `etc/cluster.sh up 3 --rlog=paxos` | III-C, generic SMR on each node’s Paxos log |
+
+Replace 3 with 5 for a larger group. Add `--local` to run servers as host
+processes with etcd still in Docker. Run `etc/cluster.sh down` between clusters.
+During a run, `kill n2` and `restart n2` preserve its Paxos journal. Bringing
+the cluster down ends the execution and discards its data.
+
+### Ordering and recovery
+
+The same command bytes go to every state machine. Each read and write uses the
+log, including private hand reads. Success requires local execution of the
+committed entry. A subsequent read sees that write or a later change.
+
+SMR resends the same command and ID on transient failures and leader changes.
+A write may commit after a timeout. A new HTTP request gets a fresh ID and
+can create another game. There is no client retry key.
+
+In Paxos mode each slot runs Prepare and Accept. Acceptor records are synced
+before replies. Followers forward proposals to the leader. All nodes learn
+decisions and fetch missed ones. They deliver the same contiguous prefix,
+ignoring no-ops and duplicate references. Restart loads votes, recovers old
+slots and replays the log before readiness. Log and result storage grow
+throughout a run. Membership is fixed and compaction is outside the assignment.
+
+etcd stores configuration, addresses and lease-backed health. Game data and
+command ordering stay with the replicas. The sequencer modes assume that the
+sequencer stays up. Paxos progress requires an eventual leader and a reachable
+majority. The demo uses a single etcd instance for coordination.
+
+## Standalone regression in WSL
 
 Use Ubuntu/WSL from this folder. Requirements: Go >= 1.26, protoc, make, curl,
 and Python 3 (the walkthrough uses only its standard library).
@@ -56,7 +117,7 @@ HTTP client -> generated REST router -> internal/httpapi
 ```
 
 Only Run owns the state. The HTTP layer and RPC handlers never read it directly.
-Part III can replace local ordering with a replicated log.
+In cluster mode a log-backed Submitter replaces the local queue.
 
 ## APIs
 
@@ -153,9 +214,8 @@ Reads and action batches are limited to 100 items. Names have at most 80
 characters and must not be blank.
 
 Snapshots contain the whole state and an applied-command count. Snapshot
-validation and file reading happen at startup. State is not automatically saved:
-a restart starts empty or reloads the supplied snapshot. A timeout after enqueue
-does not prove whether a write executed, so writes are not automatically retried.
+validation and file reading happen at startup. Standalone restarts start empty
+or reload the supplied snapshot. Cluster replicas also replay the log.
 
 ## Errors
 
@@ -172,6 +232,6 @@ All errors use `application/problem+json`.
 | Unexpected failures | 500 |
 
 The service assumes trusted clients using their own player IDs. It has no
-authentication, TLS, replication, automatic persistence or request deduplication.
+authentication or TLS. Keep snapshots and journals private.
 `nodeId` identifies the responding gRPC server and is added outside the state machine.
 `go.mod` records the dependency and generator versions used by the build.
