@@ -45,27 +45,33 @@ func (s *ReplicatedLogService) TryAppend(_ context.Context, req *rlogv1.TryAppen
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// TODO 17 (Part III-B): commit the command at most once (s.mu is held).
-	// 1. If ref is in s.byRef, answer AlreadyCommitted with its index.
-	// 2. Otherwise append Entry{Index, Command, Ref, CommandId} at the next
-	//    index (len(s.log)+1), record the index in s.byRef, wake every
-	//    Listen (close s.changed, then make a new one) and answer Accepted.
-	// Both answers carry ref (TryAppendResponse.Ref).
-	_ = ref
-	return nil, status.Error(codes.Unimplemented, "TryAppend: not implemented (Part III-B TODO 17)")
-
+	reply := &rlogv1.TryAppendResponse{Ref: ref}
+	key := string(ref.Value)
+	if i, ok := s.byRef[key]; ok {
+		reply.Status = &rlogv1.TryAppendResponse_AlreadyCommitted_{AlreadyCommitted: &rlogv1.TryAppendResponse_AlreadyCommitted{Index: i}}
+		return reply, nil
+	}
+	i := uint64(len(s.log)) + 1
+	s.log = append(s.log, &rlogv1.Entry{Index: i, Command: req.Command, CommandId: req.CommandId, Ref: ref})
+	s.byRef[key] = i
+	close(s.changed)
+	s.changed = make(chan struct{})
+	reply.Status = &rlogv1.TryAppendResponse_Accepted_{Accepted: &rlogv1.TryAppendResponse_Accepted{}}
+	return reply, nil
 }
 
 // Listen streams the entries after last (only new ones if last is omitted),
 // then each new entry, until the caller cancels.
 func (s *ReplicatedLogService) Listen(req *rlogv1.ListenRequest, stream grpc.ServerStreamingServer[rlogv1.ListenResponse]) error {
 
-	// TODO 18 (Part III-B): the first index to send. With req.Last set
-	// (req.Last != nil), the entry after it; without, the entry after the
-	// current end of the log (len(s.log), read under s.mu): only new commits.
-	var next uint64
+	next := req.GetLast() + 1
+	if req.Last == nil {
+		s.mu.Lock()
+		next = uint64(len(s.log)) + 1
+		s.mu.Unlock()
+	}
 	if next == 0 {
-		return status.Error(codes.Unimplemented, "Listen: not implemented (Part III-B TODO 18)")
+		return status.Error(codes.InvalidArgument, "last index overflow")
 	}
 
 	for {

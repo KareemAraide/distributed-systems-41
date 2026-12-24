@@ -17,9 +17,6 @@ import (
 	sequencerv1 "github.com/KareemAraide/distributed-systems-41/gen/sequencer/v1"
 )
 
-// errNotImplemented is returned by the TODOs of the template.
-var errNotImplemented = errors.New("not implemented")
-
 // SequencerLog is a Log whose order is decided by the ordering service.
 type SequencerLog struct {
 	addr      func() (string, error) // the sequencer's current gRPC address

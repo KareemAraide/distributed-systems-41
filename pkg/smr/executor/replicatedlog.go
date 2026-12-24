@@ -42,14 +42,19 @@ func (l *ReplicatedLog) Propose(ctx context.Context, op []byte) error {
 	id := fmt.Appendf(nil, "%s/%d", l.origin, l.seq.Add(1))
 	req := &rlogv1.TryAppendRequest{Command: op, CommandId: id}
 
-	// TODO 10 (Part III-B): hand req to the Replicated log (l.c.TryAppend) and return its
-	// error. Accepted and AlreadyCommitted both mean op is in the log. Give
-	// each attempt at most attemptTimeout (context.WithTimeout of ctx); if
-	// retry(err), try again with the same req after retryWait, until ctx
-	// ends. The same command_id makes a retry safe.
-	_ = req
-	return errNotImplemented
-
+	for {
+		actx, cancel := context.WithTimeout(ctx, attemptTimeout)
+		_, err := l.c.TryAppend(actx, req)
+		cancel()
+		if !retry(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryWait):
+		}
+	}
 }
 
 const (
@@ -82,11 +87,11 @@ func (l *ReplicatedLog) Run(ctx context.Context) {
 				return
 			}
 
-			// TODO 11 (Part III-B): deliver e on l.committed as an Entry (Index, Command as
-			// Op); give up when ctx ends (select on ctx.Done()).
-			_ = e
-			log.Printf("replicated log: %v", errNotImplemented)
-			return
+			select {
+			case l.committed <- Entry{Index: e.Index, Op: e.Command}:
+			case <-ctx.Done():
+				return
+			}
 
 		case err, ok := <-errs:
 			if !ok {
