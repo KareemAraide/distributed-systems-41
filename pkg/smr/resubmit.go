@@ -5,6 +5,7 @@ package smr
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 )
@@ -54,13 +55,12 @@ type pending[C any] struct {
 
 func (r *resubmitLog[C]) TryAppend(ctx context.Context, cmd C, id CommandID) (Appended, error) {
 
-	// TODO 14 (Part III-B): keep cmd in the buffer, then send it once.
-	// Put &pending[C]{cmd, ctx} in r.pending[id] (under r.mu), with
-	// p.stop = context.AfterFunc(ctx, func() { r.done(id) }) so a caller who
-	// gives up leaves the buffer; then return r.attempt(ctx, cmd, id).
-	_, _ = cmd, id
-	return Appended{}, errNotImplemented
-
+	r.mu.Lock()
+	p := &pending[C]{cmd: cmd, ctx: ctx}
+	r.pending[id] = p
+	p.stop = context.AfterFunc(ctx, func() { r.done(id) })
+	r.mu.Unlock()
+	return r.attempt(ctx, cmd, id)
 }
 
 // attempt sends cmd once. On success the buffer keeps it until Follow sees
@@ -70,6 +70,8 @@ func (r *resubmitLog[C]) attempt(ctx context.Context, cmd C, id CommandID) (Appe
 	a, err := r.inner.TryAppend(actx, cmd, id)
 	cancel()
 	switch {
+	case err != nil && !transient(err):
+		r.done(id)
 	case err != nil:
 		r.kick()
 	case a.Committed:
@@ -82,8 +84,7 @@ func (r *resubmitLog[C]) Follow(ctx context.Context, last uint64) (<-chan Entry[
 	in, errs := r.inner.Follow(ctx, last)
 	return mapEntries(ctx, in, errs, func(e Entry[C]) (Entry[C], error) {
 
-		// TODO 15 (Part III-B): e is committed: drop it from the buffer.
-
+		r.done(e.ID)
 		return e, nil
 	})
 }
@@ -120,12 +121,19 @@ func (r *resubmitLog[C]) resubmitter(ctx context.Context) {
 // caller's ctx. It reports whether every attempt succeeded.
 func (r *resubmitLog[C]) resendAll() bool {
 
-	// TODO 16 (Part III-B): send every buffered command again.
-	// Copy r.pending under r.mu, then (without the lock) call
-	// r.attempt(p.ctx, p.cmd, id) for each entry whose p.ctx has not ended.
-	// Report whether every attempt succeeded.
-	return true
-
+	r.mu.Lock()
+	batch := maps.Clone(r.pending)
+	r.mu.Unlock()
+	ok := true
+	for id, p := range batch {
+		if p.ctx.Err() != nil {
+			continue
+		}
+		if _, err := r.attempt(p.ctx, p.cmd, id); err != nil {
+			ok = false
+		}
+	}
+	return ok
 }
 
 // kick signals the resubmitter without blocking.

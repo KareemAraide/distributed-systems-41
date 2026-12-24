@@ -27,9 +27,6 @@ import (
 // after a fatal error (errors.Is; the error also names the cause).
 var ErrStopped = errors.New("smr: node stopped")
 
-// errNotImplemented marks a TODO of the template that is not done yet.
-var errNotImplemented = errors.New("not implemented")
-
 type replica[Cmd, CmdResult, State any] struct {
 	log    RLog[Cmd]
 	sm     StateMachine[Cmd, CmdResult, State]
@@ -88,21 +85,45 @@ func (r *replica[Cmd, CmdResult, State]) Execute(ctx context.Context, cmd Cmd) (
 	var none CmdResult
 	id := CommandID{Client: r.client, Nonce: r.nonce.Add(1)}
 
-	// TODO 12 (Part III-B): run cmd through the log and return its result.
-	// 1. Register a buffered reply channel in r.waiting[id] (under r.mu)
-	//    BEFORE sending: the entry may be executed before TryAppend returns.
-	//    Remove it again when Execute returns (defer).
-	// 2. a, err := r.log.TryAppend(ctx, cmd, id).
-	//    - a.Committed: an earlier send got in. Wait until it is executed
-	//      here (r.waitApplied(ctx, a.Index)) and return r.results[id].
-	//    - err and ctx ended: return ctx.Err().
-	//    - err that is not transient(err): return it (never sent).
-	//    - otherwise (Accepted, or a transient error that Resubmit resends):
-	// 3. wait for the result on the channel, ctx.Done() (ctx.Err()) or
-	//    r.stopped (r.stopErr()).
-	_ = id
-	return none, errNotImplemented
-
+	if err := ctx.Err(); err != nil {
+		return none, err
+	}
+	select {
+	case <-r.stopped:
+		return none, r.stopErr()
+	default:
+	}
+	// A local log can deliver the commit before TryAppend returns.
+	reply := make(chan CmdResult, 1)
+	r.mu.Lock()
+	r.waiting[id] = reply
+	r.mu.Unlock()
+	defer func() { r.mu.Lock(); delete(r.waiting, id); r.mu.Unlock() }()
+	a, err := r.log.TryAppend(ctx, cmd, id)
+	if err != nil {
+		if ctx.Err() != nil {
+			return none, ctx.Err()
+		}
+		if !transient(err) {
+			return none, err
+		}
+	} else if a.Committed {
+		if err := r.waitApplied(ctx, a.Index); err != nil {
+			return none, err
+		}
+		r.mu.Lock()
+		res := r.results[id]
+		r.mu.Unlock()
+		return res, nil
+	}
+	select {
+	case res := <-reply:
+		return res, nil
+	case <-ctx.Done():
+		return none, ctx.Err()
+	case <-r.stopped:
+		return none, r.stopErr()
+	}
 }
 
 // executor is the executor goroutine: the only place the state changes.
@@ -128,17 +149,25 @@ func (r *replica[Cmd, CmdResult, State]) executor(ctx context.Context, entries <
 				return
 			}
 
-			// TODO 13 (Part III-B): execute entry e, on every node.
-			// Under r.smMu (held from Execute to the end of the bookkeeping, so
-			// a snapshot sees the state and r.applied together):
-			// 1. res, err := r.sm.Execute(e.Cmd). An error is fatal: set cause
-			//    (fmt.Errorf("entry %d: state machine: %w", ...)), log it, return.
-			// 2. Under r.mu: r.results[e.ID] = res; r.applied = e.Index; send res
-			//    on r.waiting[e.ID] if this node proposed e (it is buffered);
-			//    close(r.grew) and make a new one (wakes waitApplied).
-			_ = e
-			cause = errNotImplemented
-			return
+			// A snapshot must see the updated state and index together.
+			r.smMu.Lock()
+			res, err := r.sm.Execute(e.Cmd)
+			if err != nil {
+				r.smMu.Unlock()
+				cause = fmt.Errorf("entry %d: state machine: %w", e.Index, err)
+				log.Printf("smr: %v", cause)
+				return
+			}
+			r.mu.Lock()
+			r.results[e.ID] = res
+			r.applied = e.Index
+			if ch := r.waiting[e.ID]; ch != nil {
+				ch <- res
+			}
+			close(r.grew)
+			r.grew = make(chan struct{})
+			r.mu.Unlock()
+			r.smMu.Unlock()
 
 		case err, ok := <-errs:
 			if !ok {
