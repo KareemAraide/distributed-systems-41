@@ -2,9 +2,11 @@
 """Stateful REST walkthrough. Uses only Python's standard library."""
 import concurrent.futures
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
+import urllib.parse
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080").rstrip("/")
 PEER = (sys.argv[2] if len(sys.argv) > 2 else BASE).rstrip("/")
@@ -26,7 +28,10 @@ def call(method, path, body=None, expected=200, base=BASE):
     if code >= 400:
         assert headers.get_content_type() == "application/problem+json", headers
     else:
-        assert result["nodeId"] == "n1", result
+        expected_node = "n1"
+        if os.environ.get("GAME_CLUSTER"):
+            expected_node = "n" + str(urllib.parse.urlsplit(base).port - 8080)
+        assert result["nodeId"] == expected_node, result
     return code, result
 
 
@@ -79,7 +84,7 @@ assert [g["id"] for g in read["games"]] == [other_id, gid]
 _, masked = call("GET", path + "?fields=draw,dealerSeat", base=PEER)
 assert masked["game"] == {"id": gid, "draw": False, "dealerSeat": 0}
 call("GET", "/games?ids=" + gid + "&ids=missing", expected=404)
-passed("single and batch reads, field masks, and forwarding to n1")
+passed("single and batch reads, field masks, and peer reads")
 
 call("POST", path + "/deals", {"playerId": pid(game, 1)}, 412)
 _, started = call("POST", path + "/deals", {"playerId": pid(game, 0)}, 201)
