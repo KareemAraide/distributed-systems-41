@@ -10,8 +10,8 @@ import (
 	pb "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/executor"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
-    "github.com/KareemAraide/distributed-systems-41/pkg/smr"
-    logexec "github.com/KareemAraide/distributed-systems-41/pkg/smr/executor"
+	"github.com/KareemAraide/distributed-systems-41/pkg/smr"
+	logexec "github.com/KareemAraide/distributed-systems-41/pkg/smr/executor"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -21,7 +21,7 @@ import (
 
 // Submitter lets each server own its execution mode.
 type Submitter interface {
-    Submit(context.Context, *pb.Command) (*pb.Result, error)
+	Submit(context.Context, *pb.Command) (*pb.Result, error)
 }
 
 type Server struct {
@@ -61,7 +61,7 @@ func LoadSnapshot(path string) (*pb.State, int64, error) {
 
 func (s *Server) run(ctx context.Context, c *pb.Command) (*pb.Result, error) {
 	r, err := s.exec.Submit(ctx, c)
-	if errors.Is(err, executor.ErrStopped) || errors.Is(err, logexec.ErrStopped) || errors.Is(err, smr.ErrStopped) || status.Code(err)==codes.Unavailable {
+	if errors.Is(err, executor.ErrStopped) || errors.Is(err, logexec.ErrStopped) || errors.Is(err, smr.ErrStopped) || status.Code(err) == codes.Unavailable {
 		return nil, status.Error(codes.Unavailable, "executor stopped")
 	}
 	if err != nil {
