@@ -175,7 +175,7 @@ load_dashboard() {
 }
 
 start_local() { # start_local <i>: node nI as a process
-  ./bin/server -etcd "$ETCD" -id "n$1" >>"$DIR/n$1.log" 2>&1 &
+  PAXOS_DATA="$(cat "$DIR/storage")" ./bin/server -etcd "$ETCD" -id "n$1" >>"$DIR/n$1.log" 2>&1 &
   echo $! >"$DIR/n$1.pid"
 }
 start_sequencer() {
@@ -200,6 +200,9 @@ up() {
   [ -f "$DIR/state" ] && die "a cluster is running: etc/cluster.sh down first"
   load_dashboard
   mkdir -p "$DIR"
+  if [ "$m" = local ]; then
+    mktemp -d "$DIR/acceptors.XXXXXXXX" >"$DIR/storage"
+  fi
   make build >/dev/null
   if [ $m = docker ]; then docker build -q -f docker/Dockerfile -t $IMAGE . >/dev/null; fi
   compose $m "$n" >"$COMPOSE_FILE"
@@ -244,6 +247,15 @@ down() {
     for p in sequencer $(seq 1 "$(size)" | sed 's/^/n/'); do kill "$(pid "$p")" 2>/dev/null || true; done
   fi
   $COMPOSE down -t 1
+  if [ -f "$DIR/storage" ]; then
+    local path
+    path=$(cat "$DIR/storage")
+    if [[ "$path" =~ ^deploy/acceptors\.[a-zA-Z0-9]{8}$ ]] && [ -d "$path" ] && [ ! -L "$path" ]; then
+      rm -f "$path"/slot-*.wal
+      rmdir "$path"
+    fi
+    rm -f "$DIR/storage"
+  fi
   rm -f "$DIR"/state "$DIR"/*.pid
 }
 

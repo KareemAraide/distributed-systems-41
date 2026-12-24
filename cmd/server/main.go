@@ -18,12 +18,18 @@ import (
 	"syscall"
 	"time"
 
+	"fmt"
 	"github.com/KareemAraide/distributed-systems-41/api"
 	gamev1 "github.com/KareemAraide/distributed-systems-41/gen/game/v1"
+	paxospb "github.com/KareemAraide/distributed-systems-41/gen/paxos/v1"
 	"github.com/KareemAraide/distributed-systems-41/internal/grpcsvc"
 	"github.com/KareemAraide/distributed-systems-41/internal/httpapi"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+	"github.com/KareemAraide/distributed-systems-41/pkg/cluster"
+	"github.com/KareemAraide/distributed-systems-41/pkg/rlog"
+	"github.com/KareemAraide/distributed-systems-41/pkg/rlog/impl/consensus"
 	"github.com/KareemAraide/distributed-systems-41/pkg/smr"
+	"path/filepath"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -62,13 +68,38 @@ func main() {
 	}
 	gs := grpc.NewServer()
 	var game *grpcsvc.Server
+	var node *gameNode
+	var logServer *consensus.Server
+	var omega *cluster.Omega
 	if cl == nil {
 		game = grpcsvc.New(ctx, *id, state, applied)
 	} else {
 		if alg, _ := cl.Consensus(); alg == "" {
 			game = grpcsvc.NewWith(*id, grpcsvc.NewLogExecutor(ctx, *id, state, useSequencer(ctx, cl)))
 		} else {
-			node := useLog(ctx, cl, sm.TakeSnapshot(state, applied), smr.Options{})
+			var opt smr.Options
+			if alg == "paxos" {
+				omega = cluster.NewOmega(cl.Params().Size)
+				dial, closePeers := consensus.DialPeers(cl.Members)
+				defer closePeers()
+				path := filepath.Join(envOr("PAXOS_DATA", "data"), fmt.Sprintf("slot-%d.wal", cl.Self().Index))
+				logServer, err = consensus.New(ctx, int(cl.Self().Index), cl.Params().Size, path, dial, omega)
+				if err != nil {
+					log.Fatalf("open acceptor: %v", err)
+				}
+				defer logServer.Close()
+				paxospb.RegisterPaxosServer(gs, logServer)
+				rlog.RegisterLocal(logServer)
+				opt.Resubmit = omega.Changes()
+				if logServer.Restarted() {
+					log.Print("recovering before serving")
+					if err = logServer.Recover(ctx); err != nil {
+						log.Fatalf("recovery: %v", err)
+					}
+					log.Printf("recovered log through %d", logServer.Index())
+				}
+			}
+			node = useLog(ctx, cl, sm.TakeSnapshot(state, applied), opt)
 			defer node.Close(context.Background())
 			go func() {
 				select {
@@ -106,7 +137,7 @@ func main() {
 
 	// --- HTTP server (steps 2 + 5) -----------------------------------------
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /status", statusHandler(*id, cl))
+	mux.HandleFunc("GET /status", statusHandler(*id, cl, node, omega, logServer))
 	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(api.Spec)
@@ -139,6 +170,12 @@ func main() {
 
 	if cl != nil {
 		markReady(ctx, cl)
+		if logServer != nil {
+			if err := cl.WaitReadyQuorum(ctx); err != nil {
+				return
+			}
+			logServer.Start(cl.Members, cl.Subscribe(ctx))
+		}
 	}
 	// --- graceful shutdown -------------------------------------------------
 	<-ctx.Done()

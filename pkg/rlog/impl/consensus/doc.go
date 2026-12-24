@@ -22,7 +22,7 @@
 //
 //	func TestConformance(t *testing.T) { rlogtest.Run(t, newCluster) }
 //
-// PART III — TODO: everything. Implement Paxos and the multi-consensus interface
-// above, build the ReplicatedLog server on them, and pass pkg/rlog/rlogtest,
+// The tests exercise Paxos and the multi-consensus interface
+// above and run pkg/rlog/rlogtest,
 // also with lost, delayed and reordered messages and leader changes.
 package consensus

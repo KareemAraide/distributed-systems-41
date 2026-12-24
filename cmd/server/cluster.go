@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/KareemAraide/distributed-systems-41/pkg/cluster"
+	"github.com/KareemAraide/distributed-systems-41/pkg/rlog/impl/consensus"
 	"github.com/KareemAraide/distributed-systems-41/pkg/smr/executor"
 )
 
@@ -131,12 +132,26 @@ func leave(cl Cluster) {
 // statusHandler serves GET /status: this node, the cluster parameters, every
 // node as this node sees it, and the ordering service. Later steps add the
 // leader and the log indices.
-func statusHandler(id string, cl Cluster) http.HandlerFunc {
+func statusHandler(id string, cl Cluster, node *gameNode, omega *cluster.Omega, lg *consensus.Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		st := map[string]any{"id": id}
 		if cl != nil {
 			st["self"], st["params"], st["nodes"] = cl.Self(), cl.Params(), cl.Members()
 			st["app"], st["server"] = cl.AppConfig(), cl.ServerConfig()
+			st["slot"], st["ready"] = cl.Self().Index, cl.Self().Ready
+			if node != nil {
+				st["appliedIndex"] = node.Applied()
+			}
+			if omega != nil {
+				leader := omega.Leader()
+				st["leaderSlot"] = leader
+				st["commitIndex"] = lg.Index()
+				for _, m := range cl.Members() {
+					if int(m.Index) == leader {
+						st["leader"] = m.ID
+					}
+				}
+			}
 			if a, ok := cl.Sequencer(); ok {
 				st["sequencer"] = a
 			}
