@@ -23,6 +23,7 @@ import (
 	"github.com/KareemAraide/distributed-systems-41/internal/grpcsvc"
 	"github.com/KareemAraide/distributed-systems-41/internal/httpapi"
 	"github.com/KareemAraide/distributed-systems-41/internal/sm"
+	"github.com/KareemAraide/distributed-systems-41/pkg/smr"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -64,7 +65,21 @@ func main() {
 	if cl == nil {
 		game = grpcsvc.New(ctx, *id, state, applied)
 	} else {
-		game = grpcsvc.NewWith(*id, grpcsvc.NewLogExecutor(ctx, *id, state, useSequencer(ctx, cl)))
+		if alg, _ := cl.Consensus(); alg == "" {
+			game = grpcsvc.NewWith(*id, grpcsvc.NewLogExecutor(ctx, *id, state, useSequencer(ctx, cl)))
+		} else {
+			node := useLog(ctx, cl, sm.TakeSnapshot(state, applied), smr.Options{})
+			defer node.Close(context.Background())
+			go func() {
+				select {
+				case <-ctx.Done():
+				case <-node.Done():
+					log.Printf("SMR stopped: %v", node.Err())
+					stop()
+				}
+			}()
+			game = grpcsvc.NewWith(*id, grpcsvc.SubmitFunc(node.Execute))
+		}
 	}
 	gamev1.RegisterGameServiceServer(gs, game)
 	reflection.Register(gs) // lets you poke the server with grpcurl
