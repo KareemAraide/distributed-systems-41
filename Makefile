@@ -1,4 +1,4 @@
-# Part II build. Requires: Go >= 1.26, protoc (https://protobuf.dev/installation/).
+# Part III build. Requires: Go >= 1.26, protoc (https://protobuf.dev/installation/).
 MODULE := github.com/KareemAraide/distributed-systems-41
 CORS ?=           # e.g. make run CORS='*'  (only for the API-tool containers on :8090-:8092)
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
@@ -23,12 +23,14 @@ gen-proto:
 	protoc -I proto \
 	  --go_out=. --go_opt=module=$(MODULE) \
 	  --go-grpc_out=. --go-grpc_opt=module=$(MODULE) \
-	  proto/game/v1/game.proto proto/game/v1/sm.proto
+	  $(sort $(wildcard proto/*/v1/*.proto))
 
 build: gen
 	go mod tidy
 	go vet ./...
 	go build -o bin/server ./cmd/server
+	go build -o bin/smrctl ./cmd/smrctl
+	go build -o bin/sequencer ./cmd/sequencer
 
 test: gen
 	go test -race ./...

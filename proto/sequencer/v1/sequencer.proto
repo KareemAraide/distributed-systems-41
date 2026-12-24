@@ -1,0 +1,38 @@
+// Part III-A: the Sequencer service, the stand-in for a consensus protocol.
+//
+// One node (the first member) never fails and orders every proposal: it
+// gives each one the next index of the log and streams the log to every
+// node. Nodes only see bytes: the library does not know the service.
+// Later steps replace the sequencer by Multi-Paxos behind the same two
+// channels (propose in, committed entries out).
+syntax = "proto3";
+
+package sequencer.v1;
+
+option go_package = "github.com/KareemAraide/distributed-systems-41/gen/sequencer/v1;sequencerv1";
+
+// Shown in the assignment PDF: §VI.3, p. VI.5
+
+service Sequencer {
+  // Appends op to the log; returns its index (1, 2, ...).
+  rpc Propose(ProposeRequest) returns (ProposeResponse);
+  // Streams the log from from_index on, then every new entry, in order.
+  rpc Subscribe(SubscribeRequest) returns (stream LogEntry);
+}
+
+message ProposeRequest {
+  bytes op = 1;
+}
+
+message ProposeResponse {
+  uint64 index = 1;
+}
+
+message SubscribeRequest {
+  uint64 from_index = 1; // 1 = from the start
+}
+
+message LogEntry {
+  uint64 index = 1;
+  bytes op = 2;
+}

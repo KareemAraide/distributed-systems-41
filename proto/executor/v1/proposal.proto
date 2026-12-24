@@ -1,0 +1,15 @@
+// Part III-A: what the LogExecutor (pkg/smr/executor) puts in the log. The
+// log carries bytes; the executor wraps each command with who proposed it,
+// so that the node that proposed it can answer its caller once the command
+// is executed. The command itself is the app's, already encoded.
+syntax = "proto3";
+
+package executor.v1;
+
+option go_package = "github.com/KareemAraide/distributed-systems-41/gen/executor/v1;executorv1";
+
+message Proposal {
+  string node_id = 1;    // the node whose caller waits for the result
+  uint64 request_id = 2; // unique on that node
+  bytes command = 3;     // the app's command, encoded by the app
+}

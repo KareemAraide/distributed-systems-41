@@ -1,0 +1,15 @@
+# Not sent to docker build -f docker/Dockerfile (gen/ is: the image does not
+# run protoc). BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile.
+.git/
+bin/
+deploy/
+_build/
+
+grades.cs/
+report/
+study-guide/
+*.zip
+students.json
+repo.url
+docker/supplied-images.tar
+data/

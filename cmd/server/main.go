@@ -41,7 +41,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	state, applied := sm.NewState(), int64(0)
+	cl := joinCluster(ctx,id,httpAddr,grpcAddr)
+ if cl!=nil {defer leave(cl)}
+ state, applied := sm.NewState(), int64(0)
 	if *snapshot != "" {
 		var err error
 		state, applied, err = grpcsvc.LoadSnapshot(*snapshot)
@@ -56,7 +58,13 @@ func main() {
 		log.Fatalf("listen %s: %v", *grpcAddr, err)
 	}
 	gs := grpc.NewServer()
-	gamev1.RegisterGameServiceServer(gs, grpcsvc.New(ctx, *id, state, applied))
+	var game *grpcsvc.Server
+ if cl == nil {
+    game=grpcsvc.New(ctx,*id,state,applied)
+ } else {
+    game=grpcsvc.NewWith(*id,grpcsvc.NewLogExecutor(ctx,*id,state,useSequencer(ctx,cl)))
+ }
+ gamev1.RegisterGameServiceServer(gs,game)
 	reflection.Register(gs) // lets you poke the server with grpcurl
 	go func() {
 		log.Printf("[%s] gRPC listening on %s", *id, *grpcAddr)
@@ -81,6 +89,7 @@ func main() {
 
 	// --- HTTP server (steps 2 + 5) -----------------------------------------
 	mux := http.NewServeMux()
+ mux.HandleFunc("GET /status",statusHandler(*id,cl))
 	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(api.Spec)
@@ -100,14 +109,17 @@ func main() {
 		Handler:           withCORS(*corsOrigin, httpapi.NewHTTPHandler(gamev1.NewGameServiceClient(conn), mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	go func() {
-		log.Printf("[%s] REST listening on %s -> gRPC %s (docs: /docs, editor: /editor)", *id, *httpAddr, *target)
-		if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+    httpLis,err:=net.Listen("tcp",*httpAddr)
+    if err!=nil {log.Fatalf("listen %s: %v",*httpAddr,err)}
+    go func() {
+        log.Printf("[%s] REST listening on %s -> gRPC %s (docs: /docs, editor: /editor)", *id, *httpAddr, *target)
+		if err := hs.Serve(httpLis); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http serve: %v", err)
 		}
 	}()
 
-	// --- graceful shutdown -------------------------------------------------
+	if cl!=nil {markReady(ctx,cl)}
+ // --- graceful shutdown -------------------------------------------------
 	<-ctx.Done()
 	log.Printf("[%s] shutting down", *id)
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

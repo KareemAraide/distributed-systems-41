@@ -1,0 +1,102 @@
+// Part III: the Replicated log, the black-box multi-consensus as the SMR
+// library (pkg/smr) sees it. Implemented by the sequencer (pkg/rlog/impl/sequencer) and
+// by your consensus (pkg/rlog/impl/consensus). The library reaches it through
+// smr/consensus/endpoint in etcd (pkg/rlog Connect).
+//
+// Every implementation guarantees:
+//   1. Same log everywhere: the same entry at the same index on every node.
+//   2. No gaps: Listen delivers last+1, last+2, ...
+//   3. Stable: a committed entry never changes.
+//   4. At most once: a ref is committed at most once; the log never decides
+//      a second copy of it.
+// pkg/rlog/rlogtest checks all four.
+syntax = "proto3";
+
+package rlog.v1;
+
+option go_package = "github.com/KareemAraide/distributed-systems-41/gen/rlog/v1;rlogv1";
+
+service ReplicatedLog {
+  // Hand one command to the consensus, with its command_id. Returns the
+  // command's ref = hash(command, command_id) once the command is taken,
+  // without waiting for commit. A ref that is already committed is not
+  // appended again; the response says so, with its index. No order is
+  // promised between concurrent TryAppends.
+  //   not taken:                     UNAVAILABLE / ABORTED  -> retry
+  //   unknown (timeout, lost conn):  DEADLINE_EXCEEDED      -> retry with the
+  //                                  same command_id (so the same ref); the
+  //                                  log drops the duplicate
+  rpc TryAppend(TryAppendRequest) returns (TryAppendResponse);
+
+  // Active listener: committed entries only, in index order from last+1,
+  // then each new commit as it happens, until the caller cancels.
+  rpc Listen(ListenRequest) returns (stream ListenResponse);
+
+  // Read existing committed entries only: entries from `from`, at most
+  // `limit`, never past commit_index; then the stream ends.
+  rpc Iterate(IterateRequest) returns (stream IterateResponse);
+
+  // Where the log stands now.
+  rpc Status(StatusRequest) returns (StatusResponse);
+
+  // --- compaction: deferred, not part of the interface for now ---
+  // rpc Compact(CompactRequest) returns (CompactResponse);
+}
+
+// Unique per submitted command: hash(command, command_id) (pkg/rlog Ref),
+// computed by the log and returned by TryAppend. Never set by the app or the
+// library. The same command_id with different commands: undefined. The log
+// uses it to eliminate duplicates.
+message CommandRef {
+  bytes value = 1;
+}
+
+message TryAppendRequest {
+  bytes command = 1;      // opaque to the log
+  bytes command_id = 2;   // set by the library, e.g. (origin, seq++); not empty
+}
+
+message TryAppendResponse {
+  CommandRef ref = 1;                              // hash(command, command_id)
+  message Accepted {}                              // taken: watch for it on Listen
+  message AlreadyCommitted { uint64 index = 1; }   // not appended again
+  oneof status {
+    Accepted accepted = 2;
+    AlreadyCommitted already_committed = 3;
+  }
+}
+
+message ListenRequest {
+  // The last index the caller already has (its current commit index); the
+  // stream starts at last+1, to catch up. Omitted: only new commits.
+  optional uint64 last = 1;
+}
+message ListenResponse {
+  Entry entry = 1;     // committed entries only
+}
+
+message IterateRequest {
+  uint64 from = 1;     // 0 or 1 = from the first entry
+  uint64 limit = 2;    // 0 = up to commit_index
+}
+message IterateResponse {
+  Entry entry = 1;     // committed entries only
+}
+
+message Entry {
+  uint64 index = 1;        // 1, 2, 3, ... with no gaps
+  bytes command = 2;
+  CommandRef ref = 3;      // hash(command, command_id)
+  bytes command_id = 4;    // as given to TryAppend: the library matches by it
+}
+
+message StatusRequest {}
+message StatusResponse {
+  uint64 commit_index = 1;   // entries 1 … commit_index are committed
+  // uint64 first_index = 2; // compaction (deferred)
+}
+
+// --- compaction: deferred ---
+// message Compacted       { uint64 upto = 1; }  // first record when reading below the prefix
+// message CompactRequest  { uint64 upto = 1; }  // instances <= upto destroyed
+// message CompactResponse {}

@@ -2,7 +2,11 @@
 /bin/
 /grades.cs/
 /study-guide/
-# Generated Go packages under gen/ are tracked and rebuilt from the contracts.
+/gen/
+/deploy/
+/docker/cluster.compose.yaml
+/docker/supplied-images.tar
+/data/
 *.test
 /coverage.out
 /coverage.html
