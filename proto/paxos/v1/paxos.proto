@@ -1,0 +1,31 @@
+syntax = "proto3";
+package paxos.v1;
+
+import "rlog/v1/replicated_log.proto";
+
+option go_package = "github.com/KareemAraide/distributed-systems-41/gen/paxos/v1;paxosv1";
+
+// The peer service is separate from the game API and the local log API.
+service Paxos {
+  rpc Prepare(Ballot) returns (Vote);
+  rpc Accept(Proposal) returns (Vote);
+  rpc Decide(Decision) returns (Ack);
+  rpc Probe(Cursor) returns (Progress);
+  rpc Forward(rlog.v1.TryAppendRequest) returns (rlog.v1.TryAppendResponse);
+}
+
+message Ballot { uint64 slot = 1; uint64 number = 2; }
+message Value { bytes command_id = 1; bytes command = 2; }
+message Proposal { Ballot ballot = 1; Value value = 2; }
+// accepted == 0 means no vote. A nonzero ballot with absent value voted for a gap.
+message Vote { uint64 promised = 1; uint64 accepted = 2; Value value = 3; }
+message Decision { uint64 slot = 1; Value value = 2; }
+message Ack {}
+message Cursor { uint64 next = 1; }
+message Progress {
+  uint64 used = 1;   // one past the largest instance seen, including incomplete ballots
+  uint64 prefix = 2; // first instance without a decision
+  repeated Decision missing = 3;
+  bool busy = 4;
+}
+message Record { uint64 slot = 1; Vote vote = 2; }
