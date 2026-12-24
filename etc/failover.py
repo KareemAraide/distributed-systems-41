@@ -31,12 +31,18 @@ def control(action, node):
 def agreement(nodes, excluded=None):
     end = time.monotonic() + 25
     states = []
+    required = set(nodes)
     while time.monotonic() < end:
         try:
             states = [request(n, timeout=1) for n in nodes]
             leaders = {s.get("leader") for s in states}
+            # A healed replica can answer HTTP while its expired lease is
+            # still being restored. Check the other watchers' views too.
+            views = [{m["ID"] for m in s["nodes"] if m["Alive"] and m["Ready"]}
+                     for s in states]
             if (len(leaders) == 1 and leaders.pop() in nodes
                     and states[0].get("leader") != excluded
+                    and all(required <= view for view in views)
                     and all(s["ready"] and s["consensus"]["algorithm"] == "paxos"
                             for s in states)):
                 return states[0]["leader"]

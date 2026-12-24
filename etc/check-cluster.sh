@@ -24,6 +24,10 @@ field() { etc/cluster.sh smrctl status 2>/dev/null | awk -v id="$1" -v c="$2" '$
 # until <seconds> <cmd...>: retry until the command succeeds
 until_ok() { local s=$1; shift; for _ in $(seq 1 $((s * 5))); do "$@" && return 0; sleep 0.2; done; return 1; }
 is()      { [ "$(field "$1" "$2")" = "$3" ]; }
+ready() {
+  etc/cluster.sh smrctl status 2>/dev/null |
+    awk -v id="$1" '$2 == id && $4 == "yes" && $5 == "yes" { found=1 } END { exit !found }'
+}
 reads() {
   curl -fsS -m 7 "$(rest "$1")/v1/games/$2" 2>/dev/null |
     python3 -c 'import json,sys
@@ -57,7 +61,7 @@ alg=$(etc/cluster.sh smrctl status | sed -n '1s/.*consensus \([^ ]*\) .*/\1/p')
 if [ "$alg" = paxos ]; then ok "the log: your consensus, in every node (no ordering service)"
 else [ -n "$seq_addr" ] && [ "$seq_addr" != - ] && ok "ordering service at $seq_addr" || bad "ordering service: no address in etcd"; fi
 for i in $(all); do
-  is "$i" 4 yes && is "$i" 5 yes && ok "$i alive and ready at $(field "$i" 3)" || bad "$i not alive+ready in etcd"
+  until_ok 15 ready "$i" && ok "$i alive and ready at $(field "$i" 3)" || bad "$i not alive+ready in etcd"
   [ "$(code "$(rest "$i")/status")" = 200 ] && ok "$i GET /status" || bad "$i GET /status"
 done
 
@@ -88,7 +92,7 @@ else
   c=$(write n2 "$k") && ok "n2 POST $k while n1 is down: 201" || bad "n2 POST $k: $c"
   seen_on "$c" "$k" $others
   etc/cluster.sh restart n1 >/dev/null
-  until_ok 20 is n1 5 yes && ok "n1 ready again" || bad "n1 not ready after restart"
+  until_ok 20 ready n1 && ok "n1 ready again" || bad "n1 not ready after restart"
   seen_on "$c" "$k" n1
 fi
 
